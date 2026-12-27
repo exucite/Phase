@@ -36,7 +36,7 @@ export const fields={
  v=pow(.5+.5*cos(p.x*190.+t),8.)*(.55+.45*sin(p.y*44.+t));`+end]
 }
 const snippets={
- 'Displacement Map':'vec2 d=vec2(sin(18.*u.y+t),cos(13.*u.x-t));c=sampleAt(u+d*.055*v);',
+ 'Displacement Map':'vec2 d=useMap?2.*texture2D(displacement,u).rg-1.:vec2(sin(18.*u.y+t),cos(13.*u.x-t));c=sampleAt(u+d*.055*v);',
  'RGB Shift':'vec2 d=vec2(v*.035,0.);vec4 a=sampleAt(u-d),b=sampleAt(u+d);c=vec4(a.r,c.g,b.b,max(c.a,max(a.a,b.a)));',
  'Film Grain':'c.rgb+=(noise-.5)*v*.65*c.a;',
  VHS:'float line=floor(u.y*90.);u.x+=v*(.008*sin(40.*u.y+t)+.06*pow(.5+.5*sin(line*37.+floor(t*9.)),14.));c=sampleAt(u);c.r=sampleAt(u+vec2(.01*v,0.)).r;c.rgb+=(noise-.5)*.24*v*c.a;',
@@ -45,7 +45,8 @@ const snippets={
 }
 export const shaders=Object.fromEntries(Object.entries(snippets).map(([name,body])=>[name,`
 precision highp float;
-uniform sampler2D image;
+uniform sampler2D image,displacement;
+uniform bool useMap;
 uniform vec2 size;
 uniform float time,energy;
 vec4 sampleAt(vec2 q){
