@@ -131,3 +131,14 @@ article{grid-template-columns:minmax(0,1fr)}
 #tips[hidden]{display:none}
 .unit{display:flow-root}
 @media(max-width:600px){#tips button{min-height:34px}#tips p{line-height:1.35}}
+
+[hidden]{display:none!important}
+dialog{max-height:92dvh;overflow:auto}
+#timeline{font-size:12px;margin-bottom:8px;color:#ddd}
+#timeline summary{cursor:pointer;padding:4px}
+.tempo,#markers{display:flex;align-items:center;gap:5px;margin:5px 0}
+.tempo{flex-wrap:wrap}
+#markers{overflow:auto}
+#markers button{flex:none}
+#timeline :is(button,input,select){padding:6px}
+#bpm{width:64px}
