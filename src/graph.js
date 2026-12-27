@@ -109,7 +109,7 @@ export function graph(root,p,selected,change,select,notify,time,levels){
   try{renderer(canvas)({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},time,levels);el.append(canvas)}
   catch{el.append('Нет WebGL')}
  }
- const masks=[]
+ const masks=[],maps=[],raw=new Map()
  p.layers.forEach((l,i)=>{
   const y=22+i*222
   const audio=node(l,'audioPos',18,y,'Аудио',i)
@@ -131,10 +131,12 @@ export function graph(root,p,selected,change,select,notify,time,levels){
   numberPorts.set(l.id,n)
   masks.push([gen,l])
   let last=out(gen,'image',{l,id:l.id})
+  raw.set(l.id,last)
   l.fx.forEach((f,j)=>{
    const el=node(f,'pos',418+200*j,y,f.name,i)
    preview(el,l,l.fx.slice(0,j+1))
    input(el,'image','Вход',s=>move(p,f.id,s.id),last)
+   if(f.name==='Displacement Map')maps.push([el,f])
    button(el,f.off?'Включить':'Обход',()=>{f.off=!f.off;change()})
    last=out(el,'image',{l,id:f.id})
   })
@@ -160,6 +162,11 @@ export function graph(root,p,selected,change,select,notify,time,levels){
   l.mask=l.mask===s.l.id?null:s.l.id
   return true
  },sources.get(l.mask))
+ for(const [el,f] of maps)input(el,'image',f.mapFrom?'Снять карту':'Карта',s=>{
+  if(raw.get(s.l.id)!==s.b)return false
+  f.mapFrom=f.mapFrom===s.l.id?null:s.l.id
+  return true
+ },raw.get(f.mapFrom))
  if(!p.layers.length)board.textContent='Добавьте слой через «+ Слой»'
  scale(zoom)
  root.scrollTo(...scroll)
