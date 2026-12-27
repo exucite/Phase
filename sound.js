@@ -1,3 +1,5 @@
+import {estimate} from './src/tempo.js'
+export let tempo=null
 const audio=new AudioContext()
 let buffer,source,started,offset=0,levels=[],request=0
 export let silent=false
@@ -69,9 +71,10 @@ export async function load(file){
   }
   levels.push(order.map(j=>Math.min(1,Math.sqrt((j===-1?volume:sums[j])/(end-start))*(j===-1?3:6))))
  }
+ tempo=estimate(levels)
  return true
 }
-export function waveform(canvas){
+export function waveform(canvas,markers=[]){
  const c=canvas.getContext('2d')
  c.clearRect(0,0,1200,100)
  const x=1200*position()/length
@@ -80,6 +83,8 @@ export function waveform(canvas){
   c.fillStyle=i*6<=x?'#ffd090':'#f08b35'
   c.fillRect(i*6,50-h,3,2*h)
  }
+ c.fillStyle='#77d9ff'
+ for(const t of markers)c.fillRect(1200*t/length,0,3,100)
  c.fillStyle='#ffefca'
  c.fillRect(x,0,3,100)
 }
