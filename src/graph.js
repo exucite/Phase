@@ -2,8 +2,10 @@ import {renderer,generators} from '../engine.js'
 import {bands,targets,canMask,move} from './project.js'
 
 const colors={image:'#77d9ff',audio:'#ff9850',number:'#81dc9d'}
-export function graph(root,p,selected,change,select,notify,time,levels){
+export function graph(root,p,selected,change,select,notify,time,levels,spectrum){
+ const previews=[]
  const scroll=[root.scrollLeft,root.scrollTop]
+ root.onscroll=null
  root.replaceChildren()
  const board=document.createElement('div')
  board.className='board'
@@ -18,6 +20,7 @@ export function graph(root,p,selected,change,select,notify,time,levels){
   board.style.zoom=zoom
   document.querySelector('#zoomValue').textContent=Math.round(zoom*100)+'%'
   wires()
+  if(root.onscroll)root.onscroll()
  }
  document.querySelector('#smaller').onclick=()=>scale(zoom/1.2)
  document.querySelector('#larger').onclick=()=>scale(zoom*1.2)
@@ -106,20 +109,30 @@ export function graph(root,p,selected,change,select,notify,time,levels){
  function preview(el,l,fx){
   const canvas=document.createElement('canvas')
   canvas.width=128;canvas.height=70
-  try{renderer(canvas)({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},time,levels);el.append(canvas)}
-  catch{el.append('Нет WebGL')}
+  const draw=renderer(canvas)
+  el.append(canvas)
+  previews.push((t,bands)=>{
+   const bounds=el.getBoundingClientRect(),clip=root.getBoundingClientRect()
+   if(bounds.bottom<clip.top||bounds.top>clip.bottom||bounds.right<clip.left||bounds.left>clip.right)return
+   try{draw({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},t,bands,spectrum)}
+   catch{canvas.title='Нет WebGL'}
+  })
  }
  const masks=[],maps=[],raw=new Map()
  p.layers.forEach((l,i)=>{
-  const y=22+i*222
+  const y=22+i*248
   const audio=node(l,'audioPos',18,y,'Аудио',i)
   const chooser=document.createElement('select')
   chooser.setAttribute('aria-label','Частота')
   bands.forEach((name,j)=>chooser.add(new Option(name,j,false,l.band===j)))
   chooser.onchange=()=>{l.band=+chooser.value;change()}
-  audio.append(chooser)
+  const meter=document.createElement('meter')
+  meter.max=1
+  meter.setAttribute('aria-label','Уровень сигнала')
+  previews.push((t,levels)=>meter.value=levels[l.band-1]||0)
+  audio.append(chooser,meter)
   const a=out(audio,'audio',{l})
-  const number=node(l,'numberPos',18,y+96,'Отклик · '+l.response,i)
+  const number=node(l,'numberPos',18,y+116,'Отклик · '+l.response,i)
   const range=document.createElement('input')
   range.type='range';range.value=l.response;range.setAttribute('aria-label','Отклик')
   range.onchange=()=>{l.response=+range.value;change()}
@@ -170,6 +183,16 @@ export function graph(root,p,selected,change,select,notify,time,levels){
  if(!p.layers.length)board.textContent='Добавьте слой через «+ Слой»'
  scale(zoom)
  root.scrollTo(...scroll)
+ let last=-Infinity,current=time,signal=levels
+ function update(t,values,force=false){
+  current=t;signal=values
+  if(!force&&performance.now()-last<160)return
+  last=performance.now()
+  for(const draw of previews)draw(t,values)
+ }
+ root.onscroll=()=>update(current,signal,true)
+ update(time,levels,true)
+
  board.onpointerdown=e=>{
   if(e.target!==board)return
   const x=root.scrollLeft,y=root.scrollTop
@@ -178,4 +201,5 @@ export function graph(root,p,selected,change,select,notify,time,levels){
    if(board.hasPointerCapture(e.pointerId))root.scrollTo(x+e.clientX-t.clientX,y+e.clientY-t.clientY)
   }
  }
+ return update
 }
