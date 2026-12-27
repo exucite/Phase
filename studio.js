@@ -189,8 +189,15 @@ function refresh(){
  paintGraph()
  commit()
 }
+let updateGraph
 function paintGraph(){
- if(!$('#nodes').hidden)graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()))
+ if($('#nodes').hidden){
+  updateGraph=null
+  $('#nodes').onscroll=null
+  $('#nodes').replaceChildren()
+  return
+ }
+ updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum)
 }
 let parameter='scale',curve='Linear'
 function controls(){
@@ -565,6 +572,7 @@ function frame(){
   try{draw(project,t,sound.spectrum(t),sound.spectrum)}
   catch(e){sound.pause();message(e.message)}
   handles()
+  updateGraph?.(t,sound.spectrum(t),!sound.playing())
   sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
   $('#play').textContent=sound.playing()?'Ⅱ':'▶'
