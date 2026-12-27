@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ФАЗА — Studio</title>
+<link rel="stylesheet" href="studio.css">
+<header>
+  <a class="brand" href="./">ФАЗА</a>
+  <nav><b>Studio</b><a href="analog.html">Analog</a></nav>
+  <input id="name" aria-label="Имя макета" maxlength="60">
+  <button id="projects">Мои макеты</button><button id="save">Сохранить</button>
+  <button class="hot" id="export">Экспорт</button>
+</header>
+<main>
+ <aside class="left">
+  <section class="library"><h2>Макеты <button id="new">+ Новый</button></h2><div id="templates"></div></section>
+  <section><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
+ </aside>
+ <article>
+  <div class="bar"><nav><button id="view" class="active">Холст</button><button id="graph">Граф</button></nav>
+   <select id="ratio" aria-label="Пропорции"><option>9:16</option><option>16:9</option><option>1:1</option><option selected>4:5</option><option>Свой размер</option></select>
+   <button id="full" title="Во весь экран">На весь экран</button>
+  </div>
+  <div id="stage"><canvas id="art"></canvas><div id="nodes" hidden></div></div>
+  <section class="deck">
+   <div class="bar"><button id="upload">↑ Загрузить трек</button><span id="track"></span><button id="mute">Без музыки</button></div>
+   <div class="player"><button id="play" aria-label="Воспроизвести">▶</button><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><time></time></div>
+  </section>
+ </article>
+ <aside class="right"><div id="controls"></div></aside>
+</main>
+<dialog><form method="dialog"><div id="body"></div><button id="close" value="cancel">Закрыть</button></form></dialog>
+<input hidden type="file" id="music" accept="audio/*">
+<input hidden type="file" id="photo" accept="image/*">
+<input hidden type="file" id="json" accept=".json">
+<div id="message" role="status"></div>
+<script type="module" src="studio.js"></script>
+</html>

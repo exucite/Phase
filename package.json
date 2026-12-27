@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "mp4-muxer": "^5.2.2",
+    "vite": "^6.4.6",
+    "webm-muxer": "^5.1.4"
+  },
+  "scripts": {
+    "dev": "vite"
+  }
+}
