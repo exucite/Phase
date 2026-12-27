@@ -1,0 +1,76 @@
+import {properties,easing} from './animation.js'
+export const version=2
+export const bands=['Выкл.','Бас','Громкость','Верхи','Суббас','Низкая середина','Середина','Верхняя середина','Присутствие']
+export const targets={power:'Силой',angle:'Углом',scale:'Масштабом',opacity:'Яркостью'}
+export const uid=()=>crypto.randomUUID?.()??crypto.getRandomValues(new Uint32Array(4)).join('-')
+export function migrate(input){
+ const p=structuredClone(input)
+ if(![undefined,1,version].includes(p.version))throw Error('Неизвестный формат')
+ p.version=version
+ p.seed??=42
+ const ids=new Set()
+ for(const l of p.layers){
+  for(const entry of [l,...l.fx]){
+   entry.id??=uid()
+   if(typeof entry.id!=='string'||!/^[\w-]{1,80}$/.test(entry.id)||ids.has(entry.id))throw Error('Некорректный ID')
+   ids.add(entry.id)
+   for(const pos of [entry.pos,entry.audioPos,entry.numberPos,entry.endPos]){
+    if(pos!=null&&(!Array.isArray(pos)||pos.length!==2||!pos.every(n=>Number.isFinite(n)&&n>=0&&n<=20000)))throw Error('Позиция')
+   }
+  }
+  if(!bands[l.band]||!Number.isInteger(l.band)||!Object.hasOwn(targets,l.target)||typeof l.text!=='string')throw Error('Сигнал')
+ }
+ for(const l of p.layers){
+  for(const key of ['audioFrom','numberFrom'])if(l[key]&&!p.layers.some(x=>x.id===l[key]))throw Error('Источник отсутствует')
+  for(const [key,list] of Object.entries(l.keys||{})){
+   if(!Object.hasOwn(properties,key)||!Array.isArray(list))throw Error('Параметр')
+   let last=-1
+   for(const item of list){
+    if(!Number.isFinite(item.time)||item.time<0||item.time<=last||!Number.isFinite(item.value)||typeof item.ease!=='string'||!Object.hasOwn(easing,item.ease))throw Error('Ключ')
+    last=item.time
+   }
+  }
+ }
+ for(const l of p.layers)if(l.mask&&!canMask(p,l,l.mask))throw Error('Ошибка маски')
+ return p
+}
+export function canMask(p,l,id){
+ const seen=new Set([l.id])
+ while(id){
+  const source=p.layers.find(x=>x.id===id)
+  if(!source||seen.has(id))return false
+  seen.add(id)
+  id=source.mask
+ }
+ return true
+}
+export function move(p,from,to){
+ const owner=p.layers.find(l=>l.fx.some(f=>f.id===from))
+ const dest=p.layers.find(l=>l.id===to||l.fx.some(f=>f.id===to))
+ if(!owner||!dest||from===to)return false
+ const [fx]=owner.fx.splice(owner.fx.findIndex(f=>f.id===from),1)
+ dest.fx.splice(dest.id===to?0:dest.fx.findIndex(f=>f.id===to)+1,0,fx)
+ return true
+}
+export function history(limit=50){
+ let past=[],future=[],last
+ return {
+  record(p){
+   const next=JSON.stringify(p)
+   if(next===last)return false
+   if(last){past.push(last);if(past.length>limit)past.shift()}
+   last=next
+   future=[]
+   return true
+  },
+  get undo(){return !!past.length},
+  get redo(){return !!future.length},
+  step(forward){
+   const [src,dest]=forward?[future,past]:[past,future]
+   if(!src.length)return
+   dest.push(last)
+   last=src.pop()
+   return JSON.parse(last)
+  }
+ }
+}
