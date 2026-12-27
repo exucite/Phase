@@ -50,3 +50,13 @@ test('shared controls persist through JSON and keyframes seek in both directions
  assert.equal(sample(b.keys.scale,0),50)
  assert.equal(b.response,60)
 })
+import {estimate,quantize,tapTempo} from '../src/tempo.js'
+test('tempo, silent track and beat grid',()=>{
+ const tap=tapTempo()
+ assert.equal(tap(0),null)
+ assert.equal(tap(500),120)
+ assert.equal(estimate(Array.from({length:600},(_,i)=>[i%30===0?1:0,0])),120)
+ assert.equal(estimate(Array.from({length:600},()=>[0,0])),null)
+ assert.equal(quantize(.49,120,4),.5)
+ assert.equal(quantize(.49,120,0),.49)
+})
