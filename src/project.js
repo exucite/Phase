@@ -7,6 +7,9 @@ export function migrate(input){
  const p=structuredClone(input)
  if(![undefined,1,version].includes(p.version))throw Error('Неизвестный формат')
  p.version=version
+ if(p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(t=>!Number.isFinite(t)||t<0)))throw Error('Маркеры')
+ if(p.bpm!=null&&(!Number.isFinite(p.bpm)||p.bpm<30||p.bpm>300))throw Error('BPM')
+ if(p.snap!=null&&![0,2,4,8,16].includes(p.snap))throw Error('Сетка')
  p.seed??=42
  const ids=new Set()
  for(const l of p.layers){
