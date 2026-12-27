@@ -227,7 +227,7 @@ function controls(){
   catch(e){$('#errors').textContent=e.message}
  }
  $('#copy').onclick=()=>{project.layers.splice(++selected,0,{...structuredClone(l),id:uid(),pos:null,endPos:null,numberPos:null,audioPos:null,fx:l.fx.map(f=>({...f,id:uid(),pos:null}))});refresh()}
- $('#remove').onclick=()=>{project.layers.splice(selected,1);for(const other of project.layers)for(const key of ['mask','numberFrom','audioFrom'])if(other[key]===l.id)delete other[key];selected=Math.max(0,selected-1);refresh()}
+ $('#remove').onclick=()=>{project.layers.splice(selected,1);for(const other of project.layers)for(const fx of other.fx)if(fx.mapFrom===l.id)delete fx.mapFrom;for(const other of project.layers)for(const key of ['mask','numberFrom','audioFrom'])if(other[key]===l.id)delete other[key];selected=Math.max(0,selected-1);refresh()}
  block.querySelectorAll('[data-key]').forEach(input=>{
   const key=input.dataset.key
   input.oninput=()=>{
