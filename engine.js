@@ -343,15 +343,16 @@ function effect(c,src,fx,t){
 }
 export function renderer(canvas){
  const target=canvas.getContext('2d',{alpha:false})
- const memory=new Map()
  const buffers=[0,1].map(()=>document.createElement('canvas').getContext('2d'))
- return (project,time,levels=[])=>{
+ return (project,time,levels=[],spectrum=()=>levels)=>{
   const {width:w,height:h}=canvas
   const unit=Math.min(w,h)/1000
   target.fillStyle=project.bg||'#070708'
   target.fillRect(0,0,w,h)
   const layers=evaluate(project,time)
-  function renderLayer(l,depth=0){
+  let used=0
+  function renderLayer(l,depth=0,at=time,stop=null){
+   used=Math.max(used,depth*2+2)
    const index=depth*2
    for(let i=index;i<index+2;i++){
     const b=buffers[i]??=document.createElement('canvas').getContext('2d')
@@ -360,7 +361,8 @@ export function renderer(canvas){
    }
    let c=buffers[index],next=buffers[index+1]
    function source(at){
-    const e=(levels[l.band-1]||0)*l.response/100
+    const signal=stop?spectrum(at):levels
+    const e=(signal[l.band-1]||0)*l.response/100
     const mod=key=>l.target===key?e:0
     c.clearRect(0,0,w,h)
     c.save()
@@ -372,28 +374,30 @@ export function renderer(canvas){
      draw(c,l,at*l.speed/50,l.power/100+mod('power'),e)
     }finally{c.restore()}
    }
-   source(time)
+   source(at)
    for(const fx of l.fx){
+    if(stop===fx)return c.canvas
     if(fx.off)continue
     if(fx.name==='Feedback'){
-     const key=fx.id||fx
-     const prev=memory.get(key)??document.createElement('canvas')
-     if(prev.width!==w||prev.height!==h){prev.width=w;prev.height=h;prev.at=null}
-     if(prev.at!=null&&time>prev.at&&time-prev.at<.15){
-      c.save()
-      c.globalAlpha=fx.value*.0098
-      c.globalCompositeOperation='destination-over'
-      c.drawImage(prev,-w*.008,-h*.008,w*1.016,h*1.016)
-      c.restore()
+     // Reconstruct a bounded delay line so scrubbing, dropping preview
+     // frames and starting a fresh export at t all produce the same result.
+     if(stop||!fx.value)continue
+     const index=layers.indexOf(l)
+     c.save()
+     c.globalCompositeOperation='destination-over'
+     for(let step=1;step<=4;step++){
+      const earlier=at-step/60
+      if(earlier<0)break
+      const past=evaluate(project,earlier)[index]
+      const prev=renderLayer(past,depth+1,earlier,fx)
+      c.globalAlpha=(fx.value*.0098)**step
+      const pad=(1.016**step-1)/2
+      c.drawImage(prev,-w*pad,-h*pad,w*(1+pad*2),h*(1+pad*2))
      }
-     const ctx=prev.getContext('2d')
-     ctx.clearRect(0,0,w,h)
-     ctx.drawImage(c.canvas,0,0)
-     prev.at=time
-     memory.set(key,prev)
+     c.restore()
      continue
     }
-    effect(next,c.canvas,fx,time)
+    effect(next,c.canvas,fx,at)
     ;[c,next]=[next,c]
    }
    if(l.mask){
@@ -407,8 +411,6 @@ export function renderer(canvas){
    }
    return c.canvas
   }
-  const live=new Set(project.layers.flatMap(l=>l.fx.filter(f=>!f.off&&f.name==='Feedback').map(f=>f.id||f)))
-  for(const id of memory.keys())if(!live.has(id))memory.delete(id)
   for(const l of layers){
    if(l.hidden)continue
    const image=renderLayer(l)
@@ -419,5 +421,6 @@ export function renderer(canvas){
    target.globalAlpha=1
    target.globalCompositeOperation='source-over'
   }
+  while(buffers.length>used)buffers.pop().canvas.width=0
  }
 }
