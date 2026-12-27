@@ -24,6 +24,7 @@ export function migrate(input){
   if(!bands[l.band]||!Number.isInteger(l.band)||!Object.hasOwn(targets,l.target)||typeof l.text!=='string')throw Error('Сигнал')
  }
  for(const l of p.layers){
+  for(const f of l.fx)if(f.mapFrom&&(f.name!=='Displacement Map'||!p.layers.some(x=>x.id===f.mapFrom)))throw Error('Карта')
   for(const key of ['audioFrom','numberFrom'])if(l[key]&&!p.layers.some(x=>x.id===l[key]))throw Error('Источник отсутствует')
   for(const [key,list] of Object.entries(l.keys||{})){
    if(!Object.hasOwn(properties,key)||!Array.isArray(list))throw Error('Параметр')
