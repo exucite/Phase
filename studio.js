@@ -562,7 +562,7 @@ function frame(){
  if(!job&&(dirty||previous!==t||$('#play').textContent!==(sound.playing()?'Ⅱ':'▶'))){
   dirty=false
   previous=t
-  try{draw(project,t,sound.spectrum(t))}
+  try{draw(project,t,sound.spectrum(t),sound.spectrum)}
   catch(e){sound.pause();message(e.message)}
   handles()
   sound.waveform(wave,project.markers)
@@ -626,7 +626,7 @@ $('#export').onclick=()=>{
   if(w*h>33554432||Math.max(w,h)>16384)return alert('Уменьшите размер кадра')
   canvas.width=w
   canvas.height=h
-  try{renderer(canvas)(project,sound.position(),sound.spectrum(sound.position()))}catch(e){alert(e.message);return}
+  try{renderer(canvas)(project,sound.position(),sound.spectrum(sound.position()),sound.spectrum)}catch(e){alert(e.message);return}
   const type=$('#still').value.toLowerCase()
   canvas.toBlob(b=>b?download(b,b.type.split('/')[1]):alert('Ошибка кадра'),'image/'+type,.95)
  }
@@ -653,7 +653,7 @@ $('#export').onclick=()=>{
     file=await handle.createWritable()
    }
    const blob=await encode(format,sound.track(),from,canvas,(t,progress)=>{
-    render(snapshot,t+from,sound.spectrum(t+from))
+    render(snapshot,t+from,sound.spectrum(t+from),sound.spectrum)
     video.textContent='Подготовка · '+Math.floor(progress*100)+'%'
    },job.signal,duration,file)
    job.signal.throwIfAborted()
