@@ -50,20 +50,24 @@ export async function load(file){
  const pcm=decoded.getChannelData(0)
  const step=decoded.sampleRate/60
  levels=[]
- let low=0,last=0
- const filter=1-Math.exp(-800/decoded.sampleRate)
+ // Split into adjacent bands with cascaded low-pass stages. Keep the
+ // filter state across windows and stop at the input Nyquist frequency.
+ const edges=[20,60,250,500,2000,4000,6000,20000].map(f=>1-Math.exp(-2*Math.PI*Math.min(f,decoded.sampleRate/2)/decoded.sampleRate))
+ const state=new Float64Array(edges.length)
+ const order=[1,-1,6,0,2,3,4,5]
  for(let i=0;i<pcm.length;){
-  let bass=0,high=0,volume=0
-  const end=Math.min(pcm.length,Math.round((levels.length+1)*step))
+  const sums=new Float64Array(7)
+  const start=i,end=Math.min(pcm.length,Math.round((levels.length+1)*step))
+  let volume=0
   for(;i<end;i++){
    const x=pcm[i]
-   low+=filter*(x-low)
-   bass+=low*low
-   high+=(x-last)**2
    volume+=x*x
-   last=x
+   for(let j=0;j<edges.length;j++){
+    state[j]+=edges[j]*(x-state[j])
+    if(j)sums[j-1]+=(state[j]-state[j-1])**2
+   }
   }
-  levels.push([bass,volume,high].map((x,j)=>Math.min(1,Math.sqrt(x/step)*(j===2?9:3))))
+  levels.push(order.map(j=>Math.min(1,Math.sqrt((j===-1?volume:sums[j])/(end-start))*(j===-1?3:6))))
  }
  return true
 }
@@ -79,3 +83,4 @@ export function waveform(canvas){
  c.fillStyle='#ffefca'
  c.fillRect(x,0,3,100)
 }
+
