@@ -1,3 +1,4 @@
+import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
 import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
 import {graph} from './src/graph.js'
@@ -115,7 +116,47 @@ $('#ratio').onchange=e=>{
   dialog.close()
  }
 }
+const tap=tapTempo()
+const snapped=t=>Math.min(sound.length,quantize(t,project.bpm||sound.tempo||120,project.snap))
+function syncTempo(){
+ $('#bpm').value=project.bpm||sound.tempo||120
+ $('#snap').value=project.snap||0
+ $('#markers').replaceChildren()
+ for(const [i,t] of (project.markers||[]).entries()){
+  const go=document.createElement('button'),remove=document.createElement('button')
+  go.textContent=t+' с'
+  go.onclick=()=>sound.seek(t)
+  remove.textContent='×'
+  remove.title='Убрать маркер '+t
+  remove.onclick=()=>{project.markers.splice(i,1);refresh()}
+  $('#markers').append(go,remove)
+ }
+}
+$('#mark').onclick=()=>{
+ project.markers??=[]
+ const t=+snapped(sound.position()).toFixed(3)
+ if(!project.markers.includes(t))project.markers.push(t)
+ project.markers.sort((a,b)=>a-b)
+ refresh()
+}
+$('#bpm').onchange=e=>{
+ if(e.target.reportValidity()&&e.target.value)project.bpm=+e.target.value
+ syncTempo()
+}
+$('#snap').onchange=e=>project.snap=+e.target.value
+$('#tap').onclick=()=>{
+ const bpm=tap(performance.now())
+ if(bpm){project.bpm=bpm;syncTempo();commit()}
+ else message('Нажмите ещё раз в ритм музыки')
+}
+$('#estimate').onclick=()=>{
+ if(!sound.tempo||sound.silent)return message('Не удалось определить темп. Используйте Tap')
+ project.bpm=sound.tempo
+ syncTempo()
+ commit()
+}
 function refresh(){
+ syncTempo()
  for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
  dirty=true
  $('#name').value=project.name
@@ -240,7 +281,7 @@ function controls(){
  $('#parameter').onchange=e=>{parameter=e.target.value;controls()}
  $('#ease').onchange=e=>{curve=e.target.value}
  $('#key').onclick=()=>{
-  const time=+sound.position().toFixed(3)
+  const time=+snapped(sound.position()).toFixed(3)
   l.keys??={}
   const list=l.keys[parameter]??=[]
   const item={time,value:l[parameter],ease:curve}
@@ -312,6 +353,7 @@ function toggleGraph(show){
  $('#tips').hidden=!show
  dirty=true
  $('#nodes').hidden=!show
+ $('#timeline').hidden=show
  paintGraph()
  $('#view').classList.toggle('active',!show)
  $('#graph').classList.toggle('active',show)
@@ -473,6 +515,7 @@ async function load(file){
  $('#track').textContent='Загрузка…'
  try{
   if(!await sound.load(file))return
+  syncTempo()
   $('#track').textContent=file?.name||'После света.wav'
   $('#mute').textContent='Без музыки'
  }catch{
@@ -507,9 +550,9 @@ $('#mute').onclick=()=>{
 $('#play').onclick=()=>sound.playing()?sound.pause():sound.play()
 wave.onpointerdown=e=>{
  wave.setPointerCapture(e.pointerId)
- sound.seek(e.offsetX/wave.clientWidth*sound.length)
+ sound.seek(snapped(e.offsetX/wave.clientWidth*sound.length))
 }
-wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(e.offsetX/wave.clientWidth*sound.length)}
+wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(snapped(e.offsetX/wave.clientWidth*sound.length))}
 wave.onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')sound.seek(sound.position()+(e.key==='ArrowRight'?1:-1))
 }
@@ -522,7 +565,7 @@ function frame(){
   try{draw(project,t,sound.spectrum(t))}
   catch(e){sound.pause();message(e.message)}
   handles()
-  sound.waveform(wave)
+  sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
   $('#play').textContent=sound.playing()?'Ⅱ':'▶'
   $('#play').setAttribute('aria-label',sound.playing()?'Пауза':'Воспроизвести')
@@ -542,7 +585,7 @@ $('#export').onclick=()=>{
   dimensions[side]=size
   sizes[side]=(side===2160?'4K · ':'')+size.join(' × ')
  }
- modal('Экспорт','<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,50,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="0"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+sound.length.toFixed(3)+'"></label></div><p id="info"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" id="png">Скачать PNG</button>')
+ modal('Экспорт','<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,50,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="0"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+sound.length.toFixed(3)+'"></label></div><div class="row"><label>Кодек<select id="codec"><option value="auto">Авто</option><option value="avc">MP4 · H.264</option><option value="vp8">WebM · VP8</option><option value="vp9">WebM · VP9</option><option value="av1">WebM · AV1</option></select></label><label>Качество<select id="quality"><option value="0.5">Draft</option><option value="1" selected>Standard</option><option value="1.5">High</option><option value="2">Ultra</option><option value="custom">Свой битрейт</option></select></label></div><label id="customRate" hidden>Мбит/с<input id="rate" type="number" min="0.1" max="500" step="0.1" value="10"></label><p id="info" role="status"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" hidden id="pauseJob">Пауза</button><label>Формат кадра<select id="still"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><button type="button" id="png">Скачать кадр</button>')
  const video=$('#video'),info=$('#info')
  let format,duration,from,id=0
  async function update(){
@@ -561,11 +604,19 @@ $('#export').onclick=()=>{
    info.textContent='Слишком большой кадр. Выберите меньший размер.'
    return
   }
-  const result=await chooseFormat(w,fps,h,!sound.silent)
+  const quality=$('#quality').value
+  const custom=quality==='custom'
+  $('#customRate').hidden=!custom
+  const rate=+$('#rate').value
+  if(custom&&(!Number.isFinite(rate)||rate<.1||rate>500)){
+   info.textContent='Укажите битрейт от 0,1 до 500 Мбит/с'
+   return
+  }
+  const result=await chooseFormat(w,fps,h,!sound.silent,{codec:$('#codec').value,quality:+quality,bitrate:custom?Math.round(rate*1e6):0})
   if(token!==id)return
   format=result
   video.disabled=!format
-  info.textContent=format?format.ext.toUpperCase()+' · '+Math.ceil(duration*fps)+' кадров · '+duration.toFixed(2)+' с · ≈ '+((format.video.bitrate+(sound.silent?0:format.audio.bitrate))*duration/8e6).toFixed(1)+' МБ':'Видео недоступно при этих параметрах в браузере'
+  info.textContent=format?format.ext.toUpperCase()+' · '+format.video.codec.split('.')[0]+' · '+Math.ceil(duration*fps)+' кадров · '+duration.toFixed(2)+' с · ≈ '+((format.video.bitrate+(sound.silent?0:format.audio.bitrate))*duration/8e6).toFixed(1)+' МБ':'Видео недоступно при этих параметрах в браузере'
  }
  $('#body').querySelectorAll("input,select").forEach(c=>c.oninput=update)
  update()
@@ -576,7 +627,8 @@ $('#export').onclick=()=>{
   canvas.width=w
   canvas.height=h
   try{renderer(canvas)(project,sound.position(),sound.spectrum(sound.position()))}catch(e){alert(e.message);return}
-  canvas.toBlob(b=>b?download(b,'png'):alert('Ошибка PNG'))
+  const type=$('#still').value.toLowerCase()
+  canvas.toBlob(b=>b?download(b,b.type.split('/')[1]):alert('Ошибка кадра'),'image/'+type,.95)
  }
  video.onclick=async()=>{
   const canvas=document.createElement('canvas')
@@ -587,6 +639,12 @@ $('#export').onclick=()=>{
   job=new AbortController()
   const controls=$('#body').querySelectorAll('input,select,button')
   controls.forEach(c=>c.disabled=true)
+  const pause=$('#pauseJob')
+  pause.disabled=pause.hidden=false
+  pause.onclick=()=>{
+   job.signal.paused=!job.signal.paused
+   pause.textContent=job.signal.paused?'Продолжить':'Пауза'
+  }
   $('#close').textContent='Отменить'
   let file
   try{
@@ -608,6 +666,8 @@ $('#export').onclick=()=>{
   }finally{
    job=null
    controls.forEach(c=>c.disabled=false)
+   pause.hidden=true
+   pause.textContent='Пауза'
    video.textContent='Скачать видео'
    $('#close').textContent='Закрыть'
    canvas.width=0
