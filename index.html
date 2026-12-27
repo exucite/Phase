@@ -7,7 +7,7 @@
 <header>
   <a class="brand" href="./">ФАЗА</a>
   <nav><b>Studio</b><a href="analog.html">Analog</a></nav>
-  <input id="name" aria-label="Имя макета" maxlength="60">
+  <div class="history"><button id="undo" title="Отменить" disabled>↶</button><button id="redo" title="Повторить" disabled>↷</button></div><input id="name" aria-label="Имя макета" maxlength="60">
   <button id="projects">Мои макеты</button><button id="save">Сохранить</button>
   <button class="hot" id="export">Экспорт</button>
 </header>
@@ -19,11 +19,15 @@
  <article>
   <div class="bar"><nav><button id="view" class="active">Холст</button><button id="graph">Граф</button></nav>
    <select id="ratio" aria-label="Пропорции"><option>9:16</option><option>16:9</option><option>1:1</option><option selected>4:5</option><option>Свой размер</option></select>
-   <button id="full" title="Во весь экран">На весь экран</button>
+   <button id="transformMode" aria-pressed="false" title="Размер и поворот">⤢</button><button id="full" title="Во весь экран">На весь экран</button>
   </div>
-  <div id="stage"><canvas id="art"></canvas><div id="nodes" hidden></div></div>
-  <section class="deck">
+  <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div></div>
+  <section class="deck"><div id="tips" hidden><button id="smaller" aria-label="Уменьшить">−</button><output id="zoomValue"></output><button id="larger" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="align">Выровнять</button><p>Выберите выход и вход одного цвета. Перемещайте узлы за заголовок.</p></div>
    <div class="bar"><button id="upload">↑ Загрузить трек</button><span id="track"></span><button id="mute">Без музыки</button></div>
+   <details id="timeline"><summary>Ритм и маркеры</summary>
+<div class="tempo"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap">Tap</button>
+<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
+<button id="mark">+ Маркер</button></div><div id="markers"></div></details>
    <div class="player"><button id="play" aria-label="Воспроизвести">▶</button><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><time></time></div>
   </section>
  </article>
@@ -36,3 +40,4 @@
 <div id="message" role="status"></div>
 <script type="module" src="studio.js"></script>
 </html>
+

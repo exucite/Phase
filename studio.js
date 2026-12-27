@@ -1,10 +1,57 @@
+import {quantize,tapTempo} from './src/tempo.js'
+import {properties,easing} from './src/animation.js'
+import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
+import {graph} from './src/graph.js'
+import {registry} from './src/registry.js'
+import {release,trimTextures,disposeResources} from './engine.js'
 import {templates,layer,generators,effects,renderer,prepare,compile} from './engine.js'
 import * as sound from './sound.js'
 import {chooseFormat,encode} from './video.js'
 const $=s=>document.querySelector(s)
 const art=$('#art'),stage=$('#stage'),wave=$('#wave'),dialog=$('dialog')
 const draw=renderer(art)
-let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice,dragged
+let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
+const edits=history()
+let autosave
+function commit(force=false){
+ if(!edits.record(project)&&!force)return
+ $('#undo').disabled=!edits.undo
+ $('#redo').disabled=!edits.redo
+ clearTimeout(autosave)
+ autosave=setTimeout(()=>store('put',project,0).catch(()=>message('Автосохранение недоступно')),350)
+}
+async function travel(forward){
+ commit()
+ const state=edits.step(forward)
+ if(!state)return
+ try{
+  await prepare(state)
+  const show=!$('#nodes').hidden
+  openProject(state)
+  commit(true)
+  toggleGraph(show)
+ }catch{release(project);edits.step(!forward);message('Не удалось восстановить историю')}
+}
+$('#undo').onclick=()=>travel(false)
+$('#redo').onclick=()=>travel(true)
+document.addEventListener('change',()=>commit())
+document.addEventListener('pointerup',()=>commit())
+document.addEventListener('keyup',()=>commit())
+document.addEventListener('keydown',e=>{
+ if(dialog.open||e.target.matches('input,textarea,select'))return
+ if(e.ctrlKey||e.metaKey){
+  if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();travel(e.shiftKey||e.code==='KeyY')}
+  if(e.code==='KeyK'){e.preventDefault();$('#add').click()}
+  if(e.code==='KeyS'){e.preventDefault();$('#save').click()}
+ }else if(e.code==='Space'&&e.target===document.body){e.preventDefault();$('#play').click()}
+})
+window.addEventListener('pagehide',event=>{
+ if(event.persisted)return
+ draw.dispose()
+ updateGraph?.dispose()
+ disposeResources()
+})
+window.addEventListener('faza-restore',()=>{dirty=true})
 const current=()=>project.layers[selected]
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const options=(items,value)=>Object.entries(items).map(([k,label])=>'<option value="'+escape(k)+'" '+(k===String(value)?'selected':'')+'>'+escape(label)+'</option>').join('')
@@ -14,6 +61,18 @@ function message(text){
  $('#message').textContent=text
  notice=setTimeout(()=>$('#message').textContent='',3500)
 }
+document.addEventListener('dragover',e=>e.preventDefault())
+document.addEventListener('drop',e=>{
+ e.preventDefault()
+ if(job||dialog.open)return
+ const file=e.dataTransfer.files[0]
+ if(file?.type.startsWith('audio/'))load(file)
+ else if(file?.type.startsWith('image/')){
+  const reader=new FileReader()
+  reader.onload=()=>add(layer('image','#ffffff',{src:reader.result}))
+  reader.readAsDataURL(file)
+ }else message('Перетащите изображение или аудио')
+})
 function modal(title,html){
  $('#body').innerHTML='<h2>'+title+'</h2>'+html
  $('#close').textContent='Закрыть'
@@ -58,15 +117,57 @@ $('#ratio').onchange=e=>{
   project.width=w
   project.height=h
   resize()
+  commit()
   syncRatio()
   dialog.close()
  }
 }
+const tap=tapTempo()
+const snapped=t=>Math.min(sound.length,quantize(t,project.bpm||sound.tempo||120,project.snap))
+function syncTempo(){
+ $('#bpm').value=project.bpm||sound.tempo||120
+ $('#snap').value=project.snap||0
+ $('#markers').replaceChildren()
+ for(const [i,t] of (project.markers||[]).entries()){
+  const go=document.createElement('button'),remove=document.createElement('button')
+  go.textContent=t+' с'
+  go.onclick=()=>sound.seek(t)
+  remove.textContent='×'
+  remove.title='Убрать маркер '+t
+  remove.onclick=()=>{project.markers.splice(i,1);refresh()}
+  $('#markers').append(go,remove)
+ }
+}
+$('#mark').onclick=()=>{
+ project.markers??=[]
+ const t=+snapped(sound.position()).toFixed(3)
+ if(!project.markers.includes(t))project.markers.push(t)
+ project.markers.sort((a,b)=>a-b)
+ refresh()
+}
+$('#bpm').onchange=e=>{
+ if(e.target.reportValidity()&&e.target.value)project.bpm=+e.target.value
+ syncTempo()
+}
+$('#snap').onchange=e=>project.snap=+e.target.value
+$('#tap').onclick=()=>{
+ const bpm=tap(performance.now())
+ if(bpm){project.bpm=bpm;syncTempo();commit()}
+ else message('Нажмите ещё раз в ритм музыки')
+}
+$('#estimate').onclick=()=>{
+ if(!sound.tempo||sound.silent)return message('Не удалось определить темп. Используйте Tap')
+ project.bpm=sound.tempo
+ syncTempo()
+ commit()
+}
 function refresh(){
+ syncTempo()
+ for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
  dirty=true
  $('#name').value=project.name
  $('#layers').replaceChildren()
- $('#nodes').innerHTML='<p>Перетащите эффект на другой слой или перед другим эффектом.</p>'
+ release(project)
  project.layers.forEach((l,i)=>{
   const row=document.createElement('div')
   row.className='layer'+(i===selected?' selected':'')
@@ -87,55 +188,32 @@ function refresh(){
    refresh()
   }
   $('#layers').prepend(row)
-  const chain=document.createElement('div')
-  chain.className='nodeRow'
-  function node(label,fx){
-   const b=document.createElement('button')
-   b.textContent=label
-   if(i===selected)b.className='selected'
-   if(fx){
-    b.draggable=true
-    b.ondragstart=()=>dragged={l,fx}
-    b.ondragend=()=>dragged=null
-   }
-   b.onclick=()=>{selected=i;refresh();if(fx)$('#effects').scrollIntoView({block:'nearest'})}
-   b.ondragover=e=>e.preventDefault()
-   b.ondrop=e=>{
-    e.preventDefault()
-    if(!dragged||dragged.fx===fx)return
-    dragged.l.fx.splice(dragged.l.fx.indexOf(dragged.fx),1)
-    l.fx.splice(fx?l.fx.indexOf(fx):l.fx.length,0,dragged.fx)
-    dragged=null
-    selected=i
-    refresh()
-   }
-   chain.append(b,' → ')
-  }
-  const input=document.createElement('button')
-  input.textContent=['Без сигнала','Бас','Громкость','Верхи'][l.band]
-  input.onclick=()=>choose('Входной сигнал',['Выкл.','Бас','Громкость','Верхи'],key=>{
-   selected=i
-   l.band=Number(key)
-   refresh()
-  })
-  chain.append(input,' → ')
-  node(generators[l.kind])
-  l.fx.forEach(f=>node(f.name,f))
-  const plus=document.createElement('button')
-  plus.textContent='+ Эффект'
-  plus.onclick=()=>{selected=i;refresh();$('#addFx').click()}
-  chain.append(plus,' → Холст')
-  $('#nodes').prepend(chain)
+  row.tabIndex=0
+  row.onkeydown=e=>{if(e.target===row&&e.key==='Enter')row.click()}
  })
  controls()
+ paintGraph()
+ commit()
 }
+let updateGraph
+function paintGraph(){
+ updateGraph?.dispose()
+ if($('#nodes').hidden){
+  updateGraph=null
+  $('#nodes').onscroll=null
+  $('#nodes').replaceChildren()
+  return
+ }
+ updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum)
+}
+let parameter='scale',curve='Linear'
 function controls(){
  const l=current()
  const panel=$('#controls')
  panel.innerHTML='<section><h2>Композиция</h2><label>Фон<input id="bg" type="color" value="'+escape(project.bg||'#070708')+'"></label></section>'
  $('#bg').oninput=e=>{project.bg=e.target.value;dirty=true}
  if(!l)return
- const knobNames={power:'Сила',speed:'Скорость',response:'Отклик'}
+ const knobNames=registry.get(l.kind).parameters
  const block=document.createElement('section')
  const range=(key,title,max,min=0)=>'<label>'+title+' <output>'+l[key]+'</output><input type="range" min="'+min+'" max="'+max+'" data-key="'+key+'" value="'+l[key]+'"></label>'
  const select=(key,title,values)=>'<label>'+title+'<select data-key="'+key+'">'+options(values,l[key])+'</select></label>'
@@ -144,19 +222,32 @@ function controls(){
  (l.kind==='type'?'<label>Надпись<input data-key="text" value="'+escape(l.text)+'"></label>':'')+
  (l.kind==='shader'?'<textarea id="code" aria-label="GLSL">'+escape(l.code)+'</textarea><button id="compile">Применить GLSL</button><p id="errors"></p>':'')+
  '<div class="row"><label>Цвет<input data-key="color" type="color" value="'+l.color+'"></label>'+select('blend','Смешивание',{'source-over':'Обычное',screen:'Экран',multiply:'Умножение',lighter:'Сложение',difference:'Разница'})+'</div>'+
- '<div class="row">'+select('band','Сигнал',['Выкл.','Бас','Громкость','Верхи'])+select('target','Управляет',{power:'Силой',angle:'Углом',scale:'Масштабом',opacity:'Яркостью'})+'</div>'+
+ '<div class="row">'+select('band','Сигнал',bands)+select('target','Управляет',targets)+'</div>'+
  '<div class="row">'+range('scale','Размер',300,1)+range('angle','Угол',180,-180)+'</div><div class="row">'+range('x','X',100)+range('y','Y',100)+'</div>'+range('opacity','Непрозрачность',100)
+ const mask=document.createElement('label')
+ mask.textContent='Альфа-маска'
+ const pick=document.createElement('select')
+ pick.add(new Option('Нет',''))
+ project.layers.forEach((source,i)=>{
+  if(canMask(project,l,source.id))pick.add(new Option((i+1)+' · '+generators[source.kind],source.id))
+ })
+ pick.value=l.mask||''
+ pick.onchange=()=>{l.mask=pick.value;refresh()}
+ mask.append(pick)
+ block.append(mask)
  panel.prepend(block)
  if($('#compile'))$('#compile').onclick=()=>{
-  try{compile($('#code').value);l.code=$('#code').value;dirty=true;$('#errors').textContent='Готово'}
+  try{compile($('#code').value);l.code=$('#code').value;release(project);commit();dirty=true;$('#errors').textContent='Готово'}
   catch(e){$('#errors').textContent=e.message}
  }
- $('#copy').onclick=()=>{project.layers.splice(++selected,0,structuredClone(l));refresh()}
- $('#remove').onclick=()=>{project.layers.splice(selected,1);selected=Math.max(0,selected-1);refresh()}
+ $('#copy').onclick=()=>{project.layers.splice(++selected,0,{...structuredClone(l),id:uid(),pos:null,endPos:null,numberPos:null,audioPos:null,fx:l.fx.map(f=>({...f,id:uid(),pos:null}))});refresh()}
+ $('#remove').onclick=()=>{project.layers.splice(selected,1);for(const other of project.layers)for(const fx of other.fx)if(fx.mapFrom===l.id)delete fx.mapFrom;for(const other of project.layers)for(const key of ['mask','numberFrom','audioFrom'])if(other[key]===l.id)delete other[key];selected=Math.max(0,selected-1);refresh()}
  block.querySelectorAll('[data-key]').forEach(input=>{
   const key=input.dataset.key
   input.oninput=()=>{
+   if(key==='band')delete l.audioFrom
    l[key]=typeof l[key]==='number'?Number(input.value):input.value
+   if(input.tagName==="SELECT")paintGraph()
    if(input.type==='range')input.previousElementSibling.value=input.value
    dirty=true
   }
@@ -172,6 +263,7 @@ function controls(){
   $('.dials').append(box)
   const dial=box.firstChild
   function set(v){
+   if(key==="response"&&v!==l[key])delete l.numberFrom
    l[key]=Math.max(0,Math.min(100,Math.round(v)))
    dial.style.setProperty('--angle',l[key]*2.4-120+'deg')
    dial.setAttribute('aria-valuenow',l[key])
@@ -179,6 +271,8 @@ function controls(){
    dirty=true
   }
   set(l[key])
+  dial.onpointerup=paintGraph
+  dial.onkeyup=paintGraph
   dial.onpointerdown=e=>{
    dial.setPointerCapture(e.pointerId)
    const start=l[key]
@@ -195,7 +289,34 @@ function controls(){
  fx.id='effects'
  fx.innerHTML='<h2>Эффекты<button id="addFx">+ Эффект</button></h2>'
  block.after(fx)
- $('#addFx').onclick=()=>choose('Эффект',Object.fromEntries(effects.map(x=>[x,x])),name=>{l.fx.push({name,value:45});refresh()})
+ const keys=document.createElement('section')
+ keys.innerHTML='<h2>Анимация</h2><label>Параметр<select id="parameter">'+options(properties,parameter)+'</select></label><label>Кривая<select id="ease">'+optionList(Object.keys(easing),curve)+'</select></label><button id="key">Добавить ключ</button>'
+ fx.after(keys)
+ $('#parameter').onchange=e=>{parameter=e.target.value;controls()}
+ $('#ease').onchange=e=>{curve=e.target.value}
+ $('#key').onclick=()=>{
+  const time=+snapped(sound.position()).toFixed(3)
+  l.keys??={}
+  const list=l.keys[parameter]??=[]
+  const item={time,value:l[parameter],ease:curve}
+  const index=list.findIndex(k=>k.time===time)
+  if(index<0)list.push(item)
+  else list[index]=item
+  list.sort((a,b)=>a.time-b.time)
+  refresh()
+ }
+ for(const [i,k] of (l.keys?.[parameter]||[]).entries()){
+  const row=document.createElement('div')
+  row.className='row'
+  const go=document.createElement('button'),remove=document.createElement('button')
+  go.textContent=k.time+' с · '+k.value+' · '+k.ease
+  go.onclick=()=>{sound.pause();sound.seek(k.time);l[parameter]=k.value;refresh()}
+  remove.textContent='×';remove.title='Удалить ключ'
+  remove.onclick=()=>{l.keys[parameter].splice(i,1);refresh()}
+  row.append(go,remove)
+  keys.append(row)
+ }
+ $('#addFx').onclick=()=>choose('Эффект',Object.fromEntries(effects.map(x=>[x,x])),name=>{l.fx.push({id:uid(),name,value:45});refresh()})
  l.fx.forEach((f,i)=>{
   const item=document.createElement('div')
   item.innerHTML='<div class="row"><span>'+f.name+'</span><button title="Включить или выключить">'+(f.off?'○':'◉')+'</button><button title="Раньше">↑</button><button title="Убрать">×</button></div><label><input aria-label="'+f.name+'" type="range" value="'+f.value+'"></label>'
@@ -209,7 +330,10 @@ function controls(){
  })
 }
 function choose(title,items,action){
- modal(title,'')
+ modal(title,'<input type="search" aria-label="Поиск" placeholder="Поиск">')
+ const search=$('#body input')
+ search.oninput=()=>$('#body').querySelectorAll('button').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(search.value.toLowerCase()))
+ search.focus()
  for(const [key,label] of Object.entries(items)){
   const button=document.createElement('button')
   button.type='button'
@@ -220,6 +344,7 @@ function choose(title,items,action){
 }
 async function add(l){
  try{
+  l.id=uid()
   await prepare({layers:[l]})
   selected=project.layers.push(l)-1
   refresh()
@@ -239,7 +364,11 @@ $('#name').oninput=e=>project.name=e.target.value
 $('#graph').onclick=()=>toggleGraph(true)
 $('#view').onclick=()=>toggleGraph(false)
 function toggleGraph(show){
+ $('#tips').hidden=!show
+ dirty=true
  $('#nodes').hidden=!show
+ $('#timeline').hidden=show
+ paintGraph()
  $('#view').classList.toggle('active',!show)
  $('#graph').classList.toggle('active',show)
 }
@@ -256,8 +385,40 @@ art.onpointerdown=e=>{
  }
  art.onlostpointercapture=controls
 }
+function handles(){
+ const l=current()
+ const box=$('#transform')
+ box.hidden=!l||l.hidden||!$('#nodes').hidden||!transforming
+ if(box.hidden)return
+ const size=Math.min(art.clientWidth,art.clientHeight)*.56*l.scale/100
+ Object.assign(box.style,{width:size+'px',height:size+'px',left:art.offsetLeft+art.clientWidth*l.x/100+'px',top:art.offsetTop+art.clientHeight*l.y/100+'px',transform:'translate(-50%,-50%) rotate('+l.angle+'deg)'})
+}
+let transforming=false
+$('#transformMode').onclick=()=>{
+ transforming=!transforming
+ $('#transformMode').setAttribute('aria-pressed',transforming)
+ toggleGraph(false)
+ handles()
+}
+for(const btn of document.querySelectorAll('#transform button')){
+ btn.onpointerdown=e=>{
+  const l=current(),r=art.getBoundingClientRect()
+  const x=r.left+r.width*l.x/100,y=r.top+r.height*l.y/100
+  const angle=p=>Math.atan2(p.clientY-y,p.clientX-x)*180/Math.PI
+  const dist=p=>Math.hypot(p.clientX-x,p.clientY-y)
+  const start=l.angle,scale=l.scale
+  btn.setPointerCapture(e.pointerId)
+  btn.onpointermove=p=>{
+   if(!btn.hasPointerCapture(e.pointerId))return
+   if(btn.id==='rotate')l.angle=Math.round((start+angle(p)-angle(e)+540)%360-180)
+   else l.scale=Math.max(1,Math.min(300,Math.round(scale*dist(p)/Math.max(1,dist(e)))))
+   dirty=true
+  }
+  btn.onlostpointercapture=controls
+ }
+}
 function openProject(p,index=-1){
- project=structuredClone(p)
+ project=migrate(p)
  selected=project.layers.length>1?1:0
  document.querySelectorAll('#templates button').forEach((b,i)=>b.classList.toggle('selected',i===index))
  syncRatio()
@@ -266,23 +427,39 @@ function openProject(p,index=-1){
  toggleGraph(false)
 }
 $('#new').onclick=()=>openProject({name:'Новый макет',width:project.width,height:project.height,layers:[]})
+const thumbnails=new IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(!entry.isIntersecting)continue
+  const b=entry.target
+  const p=templates[b.dataset.index]
+  const thumbnail=renderer(b.querySelector('canvas'))
+  try{thumbnail({...p,layers:p.layers.slice(0,2)},0)}
+  catch{b.title='Требуется WebGL'}
+  finally{thumbnail.dispose()}
+  thumbnails.unobserve(b)
+ }
+ release(project)
+},{root:$('#templates')})
 templates.forEach((p,i)=>{
  const b=document.createElement('button')
  const preview=document.createElement('canvas')
  preview.width=300
  preview.height=194
- renderer(preview)({...p,layers:p.layers.slice(0,2)},0)
+ b.dataset.index=i
  b.append(preview,p.name)
  b.onclick=()=>openProject(p,i)
  $('#templates').append(b)
+ thumbnails.observe(b)
 })
-openProject(project,0)
+
 const db=new Promise((resolve,reject)=>{
  const request=indexedDB.open('faza-studio',1)
  request.onupgradeneeded=()=>request.result.createObjectStore('projects')
  request.onsuccess=()=>resolve(request.result)
  request.onerror=()=>reject(request.error)
 })
+openProject(project,0)
+clearTimeout(autosave)
 async function store(method,...args){
  const database=await db
  return new Promise((resolve,reject)=>{
@@ -299,7 +476,7 @@ $('#save').onclick=()=>{
    const name=$('#title').value.trim()||'Макет'
    if(await store('count',name)&&!confirm('Заменить сохранённый макет?'))return
    await store('put',{...project,name},name)
-   $('#name').value=project.name=name
+   $('#name').value=project.name=name;commit()
    dialog.close()
    message('Макет сохранён')
   }catch{alert('Не удалось сохранить. Скачайте JSON.')}
@@ -317,7 +494,7 @@ $('#projects').onclick=async()=>{
   const keys=await store('getAllKeys')
   for(const name of keys){
    const b=document.createElement('button')
-   b.textContent=name
+   b.textContent=name===0?'Последнее автосохранение':name
    b.type='button'
    b.onclick=async()=>restore(await store('get',name))
    $('#body').append(b)
@@ -326,16 +503,19 @@ $('#projects').onclick=async()=>{
 }
 async function restore(p){
  try{
+  if(p.bg!=null&&!/^#[a-f0-9]{6}$/i.test(p.bg))throw Error()
   if(!Array.isArray(p.layers)||typeof p.name!=='string'||![p.width,p.height].every(n=>Number.isInteger(n)&&n>=2&&n<=16384)||p.width*p.height>33554432)throw Error()
   for(const l of p.layers){
-   if(!Object.hasOwn(generators,l.kind)||!/^#[a-f0-9]{6}$/i.test(l.color)||!Array.isArray(l.fx)||l.fx.some(f=>!effects.includes(f.name)||!Number.isFinite(f.value)))throw Error()
+   if(typeof l.kind!=='string'||typeof l.color!=='string'||!Object.hasOwn(generators,l.kind)||!/^#[a-f0-9]{6}$/i.test(l.color)||!Array.isArray(l.fx)||l.fx.some(f=>!effects.includes(f.name)||!Number.isFinite(f.value)))throw Error()
+   if(l.kind==='shader'&&typeof l.code!=='string')throw Error()
    if(l.kind==='image'&&!/^data:image\//.test(l.src))throw Error()
    for(const k of ['power','speed','response','band','x','y','opacity','scale','angle'])if(!Number.isFinite(l[k]))throw Error()
   }
+  p=migrate(p)
   await prepare(p)
   openProject(p)
   dialog.close()
- }catch{alert('Не удалось открыть макет. Проверьте формат и поддержку шейдеров.')}
+ }catch{release(project);alert('Не удалось открыть макет. Проверьте формат и поддержку шейдеров.')}
 }
 $('#json').onchange=async e=>{
  try{await restore(JSON.parse(await e.target.files[0].text()))}
@@ -351,6 +531,7 @@ async function load(file){
  $('#track').textContent='Загрузка…'
  try{
   if(!await sound.load(file))return
+  syncTempo()
   $('#track').textContent=file?.name||'После света.wav'
   $('#mute').textContent='Без музыки'
  }catch{
@@ -385,9 +566,9 @@ $('#mute').onclick=()=>{
 $('#play').onclick=()=>sound.playing()?sound.pause():sound.play()
 wave.onpointerdown=e=>{
  wave.setPointerCapture(e.pointerId)
- sound.seek(e.offsetX/wave.clientWidth*sound.length)
+ sound.seek(snapped(e.offsetX/wave.clientWidth*sound.length))
 }
-wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(e.offsetX/wave.clientWidth*sound.length)}
+wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(snapped(e.offsetX/wave.clientWidth*sound.length))}
 wave.onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')sound.seek(sound.position()+(e.key==='ArrowRight'?1:-1))
 }
@@ -397,8 +578,11 @@ function frame(){
  if(!job&&(dirty||previous!==t||$('#play').textContent!==(sound.playing()?'Ⅱ':'▶'))){
   dirty=false
   previous=t
-  draw(project,t,sound.spectrum(t))
-  sound.waveform(wave)
+  try{draw(project,t,sound.spectrum(t),sound.spectrum)}
+  catch(e){sound.pause();message(e.message)}
+  handles()
+  updateGraph?.(t,sound.spectrum(t),!sound.playing())
+  sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
   $('#play').textContent=sound.playing()?'Ⅱ':'▶'
   $('#play').setAttribute('aria-label',sound.playing()?'Пауза':'Воспроизвести')
@@ -412,13 +596,13 @@ $('#export').onclick=()=>{
  sound.pause()
  const sizes={original:'Холст · '+project.width+' × '+project.height}
  const dimensions={original:[project.width,project.height]}
- for(const side of [720,1080,1440,2160]){
+ for(const side of [480,720,1080,1440,2160]){
   const scale=side/Math.min(project.width,project.height)
   const size=[project.width,project.height].map(n=>2*Math.round(n*scale/2))
   dimensions[side]=size
   sizes[side]=(side===2160?'4K · ':'')+size.join(' × ')
  }
- modal('Экспорт','<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="0"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+sound.length.toFixed(3)+'"></label></div><p id="info"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" id="png">Скачать PNG</button>')
+ modal('Экспорт','<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,50,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="0"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+sound.length.toFixed(3)+'"></label></div><div class="row"><label>Кодек<select id="codec"><option value="auto">Авто</option><option value="avc">MP4 · H.264</option><option value="vp8">WebM · VP8</option><option value="vp9">WebM · VP9</option><option value="av1">WebM · AV1</option></select></label><label>Качество<select id="quality"><option value="0.5">Draft</option><option value="1" selected>Standard</option><option value="1.5">High</option><option value="2">Ultra</option><option value="custom">Свой битрейт</option></select></label></div><label id="customRate" hidden>Мбит/с<input id="rate" type="number" min="0.1" max="500" step="0.1" value="10"></label><p id="info" role="status"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" hidden id="pauseJob">Пауза</button><label>Формат кадра<select id="still"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><button type="button" id="png">Скачать кадр</button>')
  const video=$('#video'),info=$('#info')
  let format,duration,from,id=0
  async function update(){
@@ -433,15 +617,23 @@ $('#export').onclick=()=>{
    info.textContent='Выберите фрагмент внутри '+sound.length.toFixed(2)+' с'
    return
   }
-  if(w*h>33554432||Math.max(w,h)>16384){
+  if(w<2||h<2||w*h>33554432||Math.max(w,h)>16384){
    info.textContent='Слишком большой кадр. Выберите меньший размер.'
    return
   }
-  const result=await chooseFormat(w,fps,h,!sound.silent)
+  const quality=$('#quality').value
+  const custom=quality==='custom'
+  $('#customRate').hidden=!custom
+  const rate=+$('#rate').value
+  if(custom&&(!Number.isFinite(rate)||rate<.1||rate>500)){
+   info.textContent='Укажите битрейт от 0,1 до 500 Мбит/с'
+   return
+  }
+  const result=await chooseFormat(w,fps,h,!sound.silent,{codec:$('#codec').value,quality:+quality,bitrate:custom?Math.round(rate*1e6):0})
   if(token!==id)return
   format=result
   video.disabled=!format
-  info.textContent=format?format.ext.toUpperCase()+' · '+Math.ceil(duration*fps)+' кадров · '+duration.toFixed(2)+' с':'Видео недоступно при этих параметрах в браузере'
+  info.textContent=format?format.ext.toUpperCase()+' · '+format.video.codec.split('.')[0]+' · '+Math.ceil(duration*fps)+' кадров · '+duration.toFixed(2)+' с · ≈ '+((format.video.bitrate+(sound.silent?0:format.audio.bitrate))*duration/8e6).toFixed(1)+' МБ':'Видео недоступно при этих параметрах в браузере'
  }
  $('#body').querySelectorAll("input,select").forEach(c=>c.oninput=update)
  update()
@@ -451,17 +643,29 @@ $('#export').onclick=()=>{
   if(w*h>33554432||Math.max(w,h)>16384)return alert('Уменьшите размер кадра')
   canvas.width=w
   canvas.height=h
-  renderer(canvas)(project,sound.position(),sound.spectrum(sound.position()))
-  canvas.toBlob(b=>b?download(b,'png'):alert('Ошибка PNG'))
+  const still=renderer(canvas)
+  const time=sound.position()
+  try{still(project,time,sound.spectrum(time),sound.spectrum)}
+  catch(e){alert(e.message);return}
+  finally{still.dispose();trimTextures()}
+  const type=$('#still').value.toLowerCase()
+  canvas.toBlob(b=>b?download(b,b.type.split('/')[1]):alert('Ошибка кадра'),'image/'+type,.95)
  }
  video.onclick=async()=>{
   const canvas=document.createElement('canvas')
   canvas.width=format.video.width
   canvas.height=format.video.height
   const render=renderer(canvas)
+  const snapshot=structuredClone(project)
   job=new AbortController()
   const controls=$('#body').querySelectorAll('input,select,button')
   controls.forEach(c=>c.disabled=true)
+  const pause=$('#pauseJob')
+  pause.disabled=pause.hidden=false
+  pause.onclick=()=>{
+   job.signal.paused=!job.signal.paused
+   pause.textContent=job.signal.paused?'Продолжить':'Пауза'
+  }
   $('#close').textContent='Отменить'
   let file
   try{
@@ -470,7 +674,7 @@ $('#export').onclick=()=>{
     file=await handle.createWritable()
    }
    const blob=await encode(format,sound.track(),from,canvas,(t,progress)=>{
-    render(project,t+from,sound.spectrum(t+from))
+    render(snapshot,t+from,sound.spectrum(t+from),sound.spectrum)
     video.textContent='Подготовка · '+Math.floor(progress*100)+'%'
    },job.signal,duration,file)
    job.signal.throwIfAborted()
@@ -481,11 +685,16 @@ $('#export').onclick=()=>{
    if(file)await file.abort().catch(()=>{})
    if(e.name!=='AbortError')info.textContent='Ошибка экспорта. Попробуйте меньший размер кадра.'
   }finally{
+   render.dispose()
+   trimTextures()
    job=null
    controls.forEach(c=>c.disabled=false)
+   pause.hidden=true
+   pause.textContent='Пауза'
    video.textContent='Скачать видео'
    $('#close').textContent='Закрыть'
    canvas.width=0
   }
  }
 }
+
