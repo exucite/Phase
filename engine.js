@@ -49,7 +49,7 @@ for(const [name,kind,color,back,...chain] of [
  layer('type','#fff7eb',{text:name,y:86,scale:78,band:0})
 ]})
 const cache=new Map()
-let texture,buffer
+let texture,mapTexture,buffer
 const programs=new Map()
 export function release(p){
  const used=new Set(p.layers.map(l=>l.src))
@@ -66,12 +66,16 @@ export function release(p){
   gl.deleteTexture(texture)
   texture=null
  }
+ if(mapTexture&&!p.layers.some(l=>l.fx.some(f=>f.mapFrom))){
+  gl.deleteTexture(mapTexture)
+  mapTexture=null
+ }
  const active=needed.size
  if(!active){
   gl.deleteTexture(texture)
   gl.useProgram(null)
   gl.deleteBuffer(buffer)
-  texture=program=compiled=buffer=null
+  mapTexture=texture=program=compiled=buffer=null
   gl.canvas.width=gl.canvas.height=1
  }
 }
@@ -91,7 +95,7 @@ export function compile(code){
  if(compiled===code && program)return
  if(!gl){gl=document.createElement('canvas').getContext('webgl',{preserveDrawingBuffer:true,premultipliedAlpha:false})
  if(gl){
-   gl.canvas.onwebglcontextlost=e=>{e.preventDefault();programs.clear();texture=program=compiled=buffer=null}
+   gl.canvas.onwebglcontextlost=e=>{e.preventDefault();programs.clear();mapTexture=texture=program=compiled=buffer=null}
    gl.canvas.onwebglcontextrestored=()=>window.dispatchEvent(new Event('faza-restore'))
   }
  }
@@ -259,7 +263,7 @@ const filters={
  'Монохром':v=>'grayscale('+v+')',
  'Сепия':v=>'sepia('+v+')'
 }
-function effect(c,src,fx,t){
+function effect(c,src,fx,t,map){
  const {width:w,height:h}=src
  const v=fx.value/100,k=Math.min(w,h)/1000
  const copy=()=>c.drawImage(src,0,0)
@@ -272,12 +276,22 @@ function effect(c,src,fx,t){
   if(gl.canvas.height!==h)gl.canvas.height=h
   gl.viewport(0,0,w,h)
   texture??=gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D,texture)
-  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)
+  function upload(tex,image){
+   gl.bindTexture(gl.TEXTURE_2D,tex)
+   for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+  }
+  gl.uniform1i(gl.getUniformLocation(program,'useMap'),map?1:0)
+  gl.uniform1i(gl.getUniformLocation(program,'displacement'),map?1:0)
+  if(map){
+   mapTexture??=gl.createTexture()
+   gl.activeTexture(gl.TEXTURE1)
+   try{upload(mapTexture,map)}finally{gl.activeTexture(gl.TEXTURE0)}
+  }
+  upload(texture,src)
   gl.uniform2f(gl.getUniformLocation(program,'size'),w,h)
   gl.uniform1f(gl.getUniformLocation(program,'time'),t)
   gl.uniform1f(gl.getUniformLocation(program,'energy'),v)
@@ -397,7 +411,10 @@ export function renderer(canvas){
      c.restore()
      continue
     }
-    effect(next,c.canvas,fx,at)
+    const sourceLayer=fx.mapFrom&&layers.find(x=>x.id===fx.mapFrom)
+    // The map port taps the generator before effects or masks.
+    const map=sourceLayer&&renderLayer({...sourceLayer,fx:[],mask:null},depth+1,at)
+    effect(next,c.canvas,fx,at,map)
     ;[c,next]=[next,c]
    }
    if(l.mask){
