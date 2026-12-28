@@ -1,7 +1,7 @@
 import React, {useRef, useState} from 'react'
 import {Slider} from '@base-ui/react/slider'
 import {Button, Tooltip} from '@heroui/react'
-import {AudioLines, CloudUpload, Volume2, VolumeX} from 'lucide-react'
+import {FileAudio2, Volume2, VolumeX} from 'lucide-react'
 
 // Local SpotlightCard interaction adapted from React Bits for one upload target.
 export function TrackImport({loading, onUpload}) {
@@ -13,10 +13,9 @@ export function TrackImport({loading, onUpload}) {
     node.style.setProperty('--y', event.clientY - rect.top + 'px')
   }
   return <div className="spotlight" onPointerMove={spotlight}>
-    <Button id="upload" variant="ghost" fullWidth onPress={onUpload} aria-busy={loading}>
-      <AudioLines aria-hidden="true" />
-      <span>{loading ? 'Загрузка…' : 'Загрузить трек'}<small>MP3, WAV и другие</small></span>
-      <CloudUpload aria-hidden="true" />
+    <Button id="upload" aria-label="Загрузить трек" title="Загрузить трек · MP3, WAV и другие" variant="ghost" fullWidth onPress={onUpload} aria-busy={loading}>
+      <FileAudio2 aria-hidden="true" />
+      <span>{loading ? 'Загрузка…' : 'Загрузить трек'}</span>
     </Button>
   </div>
 }

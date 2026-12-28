@@ -16,6 +16,17 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=width, height=height))
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         assert page.evaluate("document.querySelector('.right').scrollWidth <= document.querySelector('.right').clientWidth")
+        page.click("#tempoToggle")
+        panel = page.locator("#tempoPanel").bounding_box()
+        assert panel["x"] >= 0 and panel["x"] + panel["width"] <= width
+        page.press("#bpm", "Escape")
+        assert page.is_hidden("#tempoPanel")
+    page.click("#tempoToggle")
+    page.fill("#bpm", "125")
+    page.press("#bpm", "Tab")
+    assert page.inner_text("#tempoToggle").strip() == "125 BPM"
+    page.click("#name")
+    assert page.is_hidden("#tempoPanel")
     page.fill("#name", "Проба")
     page.press("#graph", "Enter")
     page.wait_for_selector('#graph[aria-pressed="true"]')

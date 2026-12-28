@@ -1,5 +1,5 @@
 import {mountTools} from './src/StudioTools.jsx'
-import {toolbar,layerIcons,inspectorIcons} from './src/icons.js'
+import {toolbar,layerIcons,inspectorIcons,effectIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
 import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
@@ -147,11 +147,27 @@ function changeRatio(e){
   dialog.close()
  }
 }
+const tempoToggle=$('#tempoToggle'),tempoPanel=$('#tempoPanel')
+function showTempo(open){
+ tempoPanel.hidden=!open
+ tempoToggle.setAttribute('aria-expanded',String(open))
+}
+tempoToggle.onclick=()=>showTempo(tempoPanel.hidden)
+document.addEventListener('pointerdown',e=>{
+ if(!tempoPanel.hidden&&!$('#timeline').contains(e.target))showTempo(false)
+})
+document.addEventListener('focusin',e=>{
+ if(!tempoPanel.hidden&&!$('#timeline').contains(e.target))showTempo(false)
+})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!tempoPanel.hidden){showTempo(false);tempoToggle.focus()}
+})
 const tap=tapTempo()
 const snapped=t=>Math.min(sound.length,quantize(t,project.bpm||sound.tempo||120,project.snap))
 function syncTempo(){
  $('#bpm').value=project.bpm||sound.tempo||120
  $('#snap').value=project.snap||0
+ $('#tempoToggle span').textContent=$('#bpm').value+' BPM'
  $('#markers').replaceChildren()
  for(const [i,t] of (project.markers||[]).entries()){
   const go=document.createElement('button'),remove=document.createElement('button')
@@ -181,7 +197,7 @@ $('#tap').onclick=()=>{
  else message('Нажмите ещё раз в ритм музыки')
 }
 $('#estimate').onclick=()=>{
- if(!sound.tempo||sound.silent)return message('Не удалось определить темп. Используйте Tap')
+ if(!sound.tempo||sound.silent)return message('Не удалось определить темп. Нажмите «Настучать»')
  project.bpm=sound.tempo
  syncTempo()
  commit()
@@ -358,6 +374,7 @@ function controls(){
   item.innerHTML='<div class="row"><span>'+f.name+'</span><button title="Включить или выключить">'+(f.off?'○':'◉')+'</button><button title="Раньше">↑</button><button title="Убрать">×</button></div><label><input aria-label="'+f.name+'" type="range" value="'+f.value+'"></label>'
   item.querySelector('input').oninput=e=>{f.value=+e.target.value;dirty=true}
   const [toggle,up,remove]=item.querySelectorAll('button')
+  effectIcons(item,f.off)
   toggle.onclick=()=>{f.off=!f.off;refresh()}
   up.disabled=!i
   up.onclick=()=>{l.fx.splice(i,1);l.fx.splice(i-1,0,f);refresh()}
@@ -402,7 +419,9 @@ function toggleGraph(show){
  $('#tips').hidden=!show
  dirty=true
  $('#nodes').hidden=!show
+ showTempo(false)
  $('#timeline').hidden=show
+ $('#mark').hidden=show
  paintGraph()
  updateTools({graph:show})
 }
@@ -526,7 +545,7 @@ function save(){
  }
 }
 async function projects(){
- modal('Мои макеты','<button type="button" id="import">Импорт JSON</button>')
+ modal('Мои макеты','<a class="analog-link" href="analog.html">Открыть Analog ↗</a><button type="button" id="import">Импорт JSON</button>')
  $('#import').onclick=()=>$('#json').click()
  try{
   const keys=await store('getAllKeys')

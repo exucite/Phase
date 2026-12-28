@@ -8,25 +8,30 @@
 <header></header>
 <main data-panel="layers">
  <div id="mobileTools"></div>
- <div id="importTrack"></div>
  <aside class="left">
   <section class="stack"><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
   <section class="library"><h2>Шаблоны <button id="new" title="Создать пустой макет">+ Новый</button></h2><div id="templates"></div></section>
  </aside>
  <article>
-  <div class="bar"></div>
   <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div></div>
  </article>
  <aside class="right"><div id="controls"></div></aside>
   <section class="deck"><div id="tips" hidden><button id="smaller" aria-label="Уменьшить">−</button><output id="zoomValue"></output><button id="larger" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="align">Выровнять</button><p>Выберите выход и вход одного цвета. Перемещайте узлы за заголовок.</p></div>
 
    <div class="transport">
-    <div id="playback" class="flex items-center gap-1"></div>
-    <time></time>
-    <div id="timeline"><div class="tempo"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap">Tap</button>
-<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
-<button id="mark">+ Маркер</button></div></div>
-    <div id="audioActions" class="flex items-center gap-2"></div>
+    <div class="track-tools">
+     <div id="importTrack"></div>
+     <button id="mark" title="Добавить маркер">Маркер</button>
+    </div>
+    <div class="player-tools"><div id="playback"></div><time></time></div>
+    <div class="sound-tools">
+    <div id="timeline">
+     <button id="tempoToggle" aria-expanded="false" aria-controls="tempoPanel"><span></span></button>
+     <div class="tempo" id="tempoPanel" hidden>
+      <strong>Темп и привязка</strong><div class="tempo-entry"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap" title="Нажимайте в ритм музыки">Настучать</button></div>
+<label>Сетка<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
+</label></div></div>
+    <div id="audioActions"></div></div>
    </div>
    <div id="markers"></div>
    <div class="tracks">
