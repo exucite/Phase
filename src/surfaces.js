@@ -9,7 +9,7 @@ export function surfaces(){
   return c
  }
  function trim(count=0){
-  while(pool.length>count)pool.pop().canvas.width=0
+  while(pool.length>count){const c=pool.pop();if(c)c.canvas.width=0}
  }
  return {get,trim}
 }

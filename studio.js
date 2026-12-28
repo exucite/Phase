@@ -2,11 +2,12 @@ import {mountTools} from './src/StudioTools.jsx'
 import {toolbar,layerIcons,inspectorIcons,effectIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
-import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
+import {migrate,history,canMask,uid,bands,targets,effectBlends} from './src/project.js'
 import {graph} from './src/graph.js'
 import {pruneGraph,cloneLayer} from './src/node-graph.js'
 import {captureGroup,instantiateGroup} from './src/group-presets.js'
 import {registry} from './src/registry.js'
+import {toolCollections,toolCatalog} from './src/tool-library.js'
 import {release,trimTextures,disposeResources} from './engine.js'
 import {templates,layer,generators,effects,renderer,prepare,compile} from './engine.js'
 import * as sound from './sound.js'
@@ -17,9 +18,9 @@ toolbar()
 const draw=renderer(art)
 let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
 const edits=history()
-let autosave
+let autosave,simpleMode=false
 const updateTools=mountTools({
- travel,save,projects,exportProject,graph:toggleGraph,ratio:changeRatio,transform:toggleTransform,
+ travel,save,projects,exportProject,graph:toggleGraph,simple:toggleSimple,ratio:changeRatio,transform:toggleTransform,
  rename(name){project.name=name;updateTools({name})},
  fullscreen:()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen(),
  panel:selectPanel,volume:sound.setVolume,
@@ -47,10 +48,10 @@ async function travel(forward){
  if(!state)return
  try{
   await prepare(state)
-  const show=!$('#nodes').hidden
+  const show=!$('#nodes').hidden,wasSimple=simpleMode
   openProject(state)
   commit(true)
-  toggleGraph(show)
+  if(wasSimple)toggleSimple();else toggleGraph(show)
  }catch{release(project);edits.step(!forward);message('Не удалось восстановить историю')}
 }
 document.addEventListener('change',()=>commit())
@@ -243,6 +244,7 @@ function refresh(){
   row.onkeydown=e=>{if(e.target===row&&e.key==='Enter')row.click()}
  })
  controls()
+ if(simpleMode)paintSimple()
  paintGraph()
  commit()
 }
@@ -382,7 +384,24 @@ function controls(){
   up.disabled=!i
   up.onclick=()=>{l.fx.splice(i,1);l.fx.splice(i-1,0,f);refresh()}
   remove.onclick=()=>{l.fx.splice(i,1);refresh()}
-  fx.append(item)
+  const detail=document.createElement('details');detail.className='effect-options'
+  const summary=document.createElement('summary');summary.textContent='Смешивание, модуляция и ключи';detail.append(summary)
+  const field=(title,control)=>{const label=document.createElement('label');label.textContent=title;label.append(control);detail.append(label)}
+  const range=(key,title,fallback)=>{const input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.value=f[key]??fallback;input.setAttribute('aria-label',title+' '+f.name);input.oninput=()=>{f[key]=+input.value;dirty=true};input.onchange=()=>commit();field(title,input)}
+  range('mix','Смешивание',100)
+  const blend=document.createElement('select');blend.setAttribute('aria-label','Режим смешивания '+f.name);effectBlends.forEach(mode=>blend.add(new Option(mode,mode,false,(f.blend??'source-over')===mode)));blend.onchange=()=>{f.blend=blend.value;dirty=true;commit()};field('Режим',blend)
+  const mask=document.createElement('select');mask.setAttribute('aria-label','Маска эффекта '+f.name);mask.add(new Option('Нет',''));project.layers.forEach((source,j)=>mask.add(new Option((j+1)+' · '+generators[source.kind],source.id,false,source.id===f.maskFrom)));mask.value=f.maskFrom||'';mask.onchange=()=>{if(mask.value)f.maskFrom=mask.value;else delete f.maskFrom;dirty=true;commit()};field('Маска (исходный генератор)',mask)
+  const band=document.createElement('select');band.setAttribute('aria-label','Сигнал эффекта '+f.name);bands.forEach((name,j)=>band.add(new Option(name,j,false,(f.band??0)===j)));band.onchange=()=>{f.band=+band.value;dirty=true;commit()};field('Сигнал',band)
+  range('response','Реакция на звук',0)
+  const key=document.createElement('button');key.type='button';key.textContent='+ Ключ интенсивности';key.onclick=()=>{
+   const time=+snapped(sound.position()).toFixed(3);f.keys??=[];const previous=f.keys.findIndex(k=>k.time===time);const next={time,value:f.value,ease:curve};if(previous<0)f.keys.push(next);else f.keys[previous]=next;f.keys.sort((a,b)=>a.time-b.time);refresh()
+  };detail.append(key)
+  for(const [j,k] of (f.keys||[]).entries()){
+   const row=document.createElement('div');row.className='row';const go=document.createElement('button'),removeKey=document.createElement('button');go.type=removeKey.type='button';go.textContent=k.time+' с · '+k.value;go.onclick=()=>{sound.pause();sound.seek(k.time);f.value=k.value;refresh()};removeKey.textContent='×';removeKey.setAttribute('aria-label','Удалить ключ эффекта');removeKey.onclick=()=>{f.keys.splice(j,1);refresh()};row.append(go,removeKey);detail.append(row)
+  }
+  const random=document.createElement('button');random.type='button';random.textContent='Случайная интенсивность';random.onclick=()=>{project.seed=(Math.imul(Number(project.seed)>>>0,1664525)+1013904223)>>>0;f.value=project.seed%101;refresh()};detail.append(random)
+  const preset=document.createElement('button');preset.type='button';preset.textContent='Сохранить настройки';preset.onclick=()=>saveEffectPreset(f);detail.append(preset)
+  item.append(detail);fx.append(item)
  })
  panel.querySelectorAll('input[type=range]').forEach(fill)
 }
@@ -425,7 +444,67 @@ $('#photo').onchange=e=>{
  reader.readAsDataURL(e.target.files[0])
  e.target.value=''
 }
+function paintSimple(){
+ const panel=$('#simpleControls')
+ panel.replaceChildren()
+ const block=document.createElement('section')
+ block.innerHTML='<h2>Основные параметры</h2><p class="simple-hint">Тот же проект, только самые нужные регуляторы.</p>'
+ panel.append(block)
+ if(!project.layers.length){
+  const b=document.createElement('button');b.textContent='Добавить генератор';b.onclick=()=>$('#add').click();block.append(b);return
+ }
+ const chooseLayer=document.createElement('label')
+ chooseLayer.textContent='Слой'
+ const picker=document.createElement('select');picker.id='simpleLayer';picker.setAttribute('aria-label','Слой Simple')
+ project.layers.forEach((l,i)=>picker.add(new Option((i+1)+' · '+(l.kind==='type'?l.text:generators[l.kind]),i,false,i===selected)))
+ picker.onchange=()=>{selected=Number(picker.value);refresh()};chooseLayer.append(picker);block.append(chooseLayer)
+ const l=current();if(!l)return
+ function slider(label,id,obj,key,min=0,max=100){
+  const item=document.createElement('label');item.textContent=label
+  const value=document.createElement('output');value.value=obj[key];item.append(value)
+  const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=obj[key];input.id=id;input.setAttribute('aria-label',label)
+  input.oninput=()=>{if(key==='response')delete obj.numberFrom;obj[key]=Number(input.value);value.value=input.value;dirty=true}
+  input.onchange=()=>{commit();refresh()};item.append(input);block.append(item)
+ }
+ slider('Сила','simplePower',l,'power');slider('Скорость','simpleSpeed',l,'speed');slider('Реакция','simpleResponse',l,'response');slider('Яркость','simpleOpacity',l,'opacity')
+ const color=document.createElement('label');color.textContent='Цвет';const input=document.createElement('input');input.type='color';input.value=l.color;input.id='simpleColor';input.oninput=()=>{delete l.colorFrom;l.color=input.value;dirty=true};input.onchange=refresh;color.append(input);block.append(color)
+ for(const [i,fx] of l.fx.entries())slider(fx.name,'simpleEffect'+i,fx,'value')
+ const full=document.createElement('button');full.textContent='Открыть Studio';full.onclick=()=>toggleGraph(false);block.append(full)
+}
+function toggleSimple(){
+ toggleGraph(false)
+ simpleMode=true
+ $('main').classList.add('simple-mode')
+ $('#controls').hidden=true;$('#simpleControls').hidden=false
+ paintSimple();selectPanel('settings');updateTools({graph:false,simple:true})
+}
+function openToolLibrary(){
+ modal('Библиотека · '+toolCatalog.length+' инструментов','<button type="button" id="toolPresets">Мои настройки и группы</button><input id="toolSearch" type="search" aria-label="Поиск инструмента" placeholder="Поиск по названию"><div id="toolCategories"></div><div id="toolResults"></div>')
+ $('#toolPresets').onclick=insertGroup
+ const search=$('#toolSearch'),categories=$('#toolCategories'),results=$('#toolResults')
+ let active='all'
+ function render(){
+  results.replaceChildren()
+  const query=search.value.toLocaleLowerCase().trim()
+  for(const item of toolCatalog){
+   if(active!=='all'&&active!==item.collection)continue
+   if(![item.title,item.id,item.category,generators[item.id]||''].join(' ').toLocaleLowerCase().includes(query))continue
+   const b=document.createElement('button');b.type='button';b.textContent=item.title+' · '+item.category;b.dataset.toolId=item.id
+   b.onclick=()=>{dialog.close();if(item.type==='generator')addGraphLayer(item.id);else addGraphEffect(item.id)}
+   results.append(b)
+  }
+  if(!results.children.length)results.textContent='Ничего не найдено'
+ }
+ for(const [id,title] of [['all','Все'],...toolCollections.map(c=>[c.id,c.name])]){
+  const b=document.createElement('button');b.type='button';b.textContent=title;b.setAttribute('aria-pressed',String(id===active));b.onclick=()=>{active=id;for(const other of categories.children)other.setAttribute('aria-pressed',String(other===b));render()};categories.append(b)
+ }
+ search.oninput=render;render();search.focus()
+}
+$('#toolLibrary').onclick=openToolLibrary
 function toggleGraph(show){
+ simpleMode=false
+ $('main').classList.remove('simple-mode')
+ $('#controls').hidden=false;$('#simpleControls').hidden=true
  $('#tips').hidden=!show
  dirty=true
  $('#nodes').hidden=!show
@@ -433,7 +512,7 @@ function toggleGraph(show){
  $('#timeline').hidden=show
  $('#mark').hidden=show
  paintGraph()
- updateTools({graph:show})
+ updateTools({graph:show,simple:false})
 }
 art.onpointerdown=e=>{
  const l=current()
@@ -481,6 +560,7 @@ for(const btn of document.querySelectorAll('#transform button')){
  }
 }
 function openProject(p,index=-1){
+ const wasSimple=simpleMode
  selectPanel('layers')
  project=migrate(p)
  selected=project.layers.length>1?1:0
@@ -488,7 +568,7 @@ function openProject(p,index=-1){
  syncRatio()
  resize()
  refresh()
- toggleGraph(false)
+ if(wasSimple)toggleSimple();else toggleGraph(false)
 }
 $('#new').onclick=()=>openProject({name:'Новый макет',width:project.width,height:project.height,layers:[]})
 const thumbnails=new IntersectionObserver(entries=>{
@@ -555,14 +635,20 @@ async function applyGroup(preset){
 async function duplicateGroup(id){
  try{await applyGroup(captureGroup(project,id))}catch(e){message(e.message)}
 }
+async function persistPreset(preset){
+ let name=preset.name,index=2
+ while(await groupStore('count',name)){name=preset.name+' ('+index+')';index++}
+ await groupStore('put',preset,name)
+ message('Сохранено: '+name)
+}
 async function saveGroup(id){
+ try{await persistPreset(captureGroup(project,id))}catch(e){message(e.message||'Группы недоступны')}
+}
+async function saveEffectPreset(effect){
  try{
-  const preset=captureGroup(project,id)
-  let name=preset.name,index=2
-  while(await groupStore('count',name)){name=preset.name+' ('+index+')';index++}
-  await groupStore('put',preset,name)
-  message('Группа сохранена: '+name)
- }catch(e){message(e.message||'Группы недоступны')}
+  const f=structuredClone(effect);for(const key of ['inputFrom','mapFrom','maskFrom','pos'])delete f[key]
+  await persistPreset({version:1,kind:'effects',name:effect.name+' · настройки',fx:[f]})
+ }catch(e){message(e.message||'Настройки недоступны')}
 }
 async function insertGroup(){
  modal('Сохранённые группы','<p>Цепочки применяются к выбранному слою. Сложные группы добавляются как слои с сохранёнными связями.</p>')

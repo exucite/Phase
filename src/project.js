@@ -1,7 +1,10 @@
 import {properties,easing} from './animation.js'
 import {validateGraph} from './node-graph.js'
+import {validateTyped} from './typed-ports.js'
 export const version=2
 export const bands=['Выкл.','Бас','Громкость','Верхи','Суббас','Низкая середина','Середина','Верхняя середина','Присутствие']
+import {effectBlends} from './effects.js'
+export {effectBlends}
 export const targets={power:'Силой',angle:'Углом',scale:'Масштабом',opacity:'Яркостью'}
 export const uid=()=>crypto.randomUUID?.()??crypto.getRandomValues(new Uint32Array(4)).join('-')
 export function migrate(input){
@@ -25,7 +28,18 @@ export function migrate(input){
   if(!bands[l.band]||!Number.isInteger(l.band)||!Object.hasOwn(targets,l.target)||typeof l.text!=='string')throw Error('Сигнал')
  }
  for(const l of p.layers){
-  for(const f of l.fx)if(f.mapFrom&&(f.name!=='Displacement Map'||!p.layers.some(x=>x.id===f.mapFrom)))throw Error('Карта')
+  for(const f of l.fx){
+   if(f.mapFrom&&(f.name!=='Displacement Map'||!p.layers.some(x=>x.id===f.mapFrom)))throw Error('Карта')
+   if(f.maskFrom&&!p.layers.some(x=>x.id===f.maskFrom))throw Error('Маска эффекта')
+   for(const key of ['mix','response'])if(f[key]!=null&&(!Number.isFinite(f[key])||f[key]<0||f[key]>100))throw Error('Параметр эффекта')
+   if(f.blend!=null&&!effectBlends.includes(f.blend))throw Error('Смешивание эффекта')
+   if(f.band!=null&&(!Number.isInteger(f.band)||f.band<0||f.band>=bands.length))throw Error('Сигнал эффекта')
+   if(f.keys!=null){
+    if(!Array.isArray(f.keys))throw Error('Ключи эффекта')
+    let last=-1
+    for(const k of f.keys){if(!Number.isFinite(k.time)||k.time<0||k.time<=last||!Number.isFinite(k.value)||k.value<0||k.value>100||!Object.hasOwn(easing,k.ease))throw Error('Ключ эффекта');last=k.time}
+   }
+  }
   for(const key of ['audioFrom','numberFrom'])if(l[key]&&!p.layers.some(x=>x.id===l[key]))throw Error('Источник отсутствует')
   for(const [key,list] of Object.entries(l.keys||{})){
    if(!Object.hasOwn(properties,key)||!Array.isArray(list))throw Error('Параметр')
@@ -38,6 +52,7 @@ export function migrate(input){
  }
  for(const l of p.layers)if(l.mask&&!canMask(p,l,l.mask))throw Error('Ошибка маски')
  validateGraph(p)
+ validateTyped(p)
  return p
 }
 export function canMask(p,l,id){

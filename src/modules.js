@@ -1,3 +1,6 @@
+import {libraryFields} from './library-generators.js'
+import {opticsSnippets} from './library-fx-optics.js'
+import {analogSnippets} from './library-fx-analog.js'
 // Fragment programs share one context and a single reusable sampler.
 const field=`precision highp float;
 uniform vec2 size;
@@ -35,7 +38,10 @@ export const fields={
  }
  v=pow(.5+.5*cos(p.x*190.+t),8.)*(.55+.45*sin(p.y*44.+t));`+end]
 }
+Object.assign(fields,libraryFields)
 const snippets={
+ ...opticsSnippets,
+ ...analogSnippets,
  'Displacement Map':'vec2 d=useMap?2.*texture2D(displacement,u).rg-1.:vec2(sin(18.*u.y+t),cos(13.*u.x-t));c=sampleAt(u+d*.055*v);',
  'RGB Shift':'vec2 d=vec2(v*.035,0.);vec4 a=sampleAt(u-d),b=sampleAt(u+d);c=vec4(a.r,c.g,b.b,max(c.a,max(a.a,b.a)));',
  'Film Grain':'c.rgb+=(noise-.5)*v*.65*c.a;',

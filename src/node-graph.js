@@ -1,3 +1,4 @@
+import {pruneTyped} from './typed-ports.js'
 // The layer stack remains the composition; explicit image links override the
 // implicit generator -> effect chain without changing node ownership or IDs.
 const idPattern=/^[\w-]{1,80}$/
@@ -37,6 +38,49 @@ function findCycle(nodes){
  }
  return null
 }
+const directionKey=direction=>direction==='input'||direction==='inputs'?'inputs':direction==='output'||direction==='outputs'?'outputs':null
+const validName=name=>typeof name==='string'&&!!name.trim()&&name.length<=100
+const plainRecord=obj=>obj!==null&&typeof obj==='object'&&!Array.isArray(obj)&&[null,Object.prototype].includes(Object.getPrototypeOf(obj))
+const portName=(stored,id,fallback)=>Object.hasOwn(stored??{},id)?stored[id]:fallback
+const memberName=n=>String(n.fx?.name??n.layer.kind??'Узел')
+// Defaults are the flat-image DAG boundary. Terminal member outputs are
+// exposed too, so isolated branches can be connected after collapsing.
+// A custom name doubles as a persistent opt-in to expose an internal port.
+export function groupPorts(p,groupId){
+ const group=p.groups?.find(g=>g.id===groupId)
+ const inputs=[],outputs=[]
+ if(!group)return {inputs,outputs}
+ const nodes=nodeIndex(p),memberIds=new Set(group.nodes),consumed=new Set(),outside=new Set()
+ for(const [id,n] of nodes){
+  if(n.input==null)continue
+  consumed.add(n.input)
+  if(!memberIds.has(id))outside.add(n.input)
+ }
+ for(const layer of p.layers){
+  const output=imageOutput(p,layer.id)
+  if(output)outside.add(output)
+  for(const f of layer.fx){if(f.mapFrom&&!memberIds.has(f.id))outside.add(f.mapFrom);if(f.maskFrom&&!memberIds.has(f.id))outside.add(f.maskFrom)}
+ }
+ for(const id of group.nodes){
+  const n=nodes.get(id)
+  if(!n)continue
+  if(n.fx&&(!memberIds.has(n.input)||Object.hasOwn(group.ports?.inputs??{},id)))inputs.push({id,nodeId:id,name:portName(group.ports?.inputs,id,'Вход · '+memberName(n)),sourceId:n.input})
+  if(outside.has(id)||!consumed.has(id)||Object.hasOwn(group.ports?.outputs??{},id))outputs.push({id,nodeId:id,name:portName(group.ports?.outputs,id,'Выход · '+memberName(n))})
+ }
+ return {inputs,outputs}
+}
+function validGroupPorts(g,nodes){
+ if(g.collapsed!==undefined&&typeof g.collapsed!=='boolean')return false
+ if(g.ports===undefined)return true
+ if(!plainRecord(g.ports)||Object.keys(g.ports).some(key=>!['inputs','outputs'].includes(key)))return false
+ for(const direction of ['inputs','outputs']){
+  const port=g.ports[direction]
+  if(port===undefined)continue
+  if(!plainRecord(port))return false
+  for(const [id,name] of Object.entries(port))if(!g.nodes.includes(id)||!validName(name)||(direction==='inputs'&&!nodes.get(id)?.fx))return false
+ }
+ return true
+}
 export function validateGraph(p){
  const nodes=nodeIndex(p)
  if(nodes.size!==p.layers.reduce((n,l)=>n+1+l.fx.length,0))throw Error('Повторяющийся ID узла')
@@ -53,6 +97,7 @@ export function validateGraph(p){
  const groups=new Set(),members=new Set()
  for(const g of p.groups){
   if(!g||!validId(g.id)||nodes.has(g.id)||groups.has(g.id)||typeof g.name!=='string'||!g.name.trim()||g.name.length>100||!Array.isArray(g.nodes)||!g.nodes.length)throw Error('Некорректная группа')
+  if(!validGroupPorts(g,nodes))throw Error('Некорректные порты группы')
   groups.add(g.id)
   for(const id of g.nodes){
    if(!nodes.has(id)||members.has(id))throw Error('Некорректный узел группы')
@@ -97,6 +142,7 @@ export function pruneGraph(p){
    delete f.outputFrom
    if(f.inputFrom!=null&&!nodes.has(f.inputFrom))delete f.inputFrom
    if(f.mapFrom&&(f.name!=='Displacement Map'||!layerIds.has(f.mapFrom)))delete f.mapFrom
+   if(f.maskFrom&&!layerIds.has(f.maskFrom))delete f.maskFrom
   }
  }
  // Structural edits may change implicit predecessors. Clear one explicit edge
@@ -115,10 +161,20 @@ export function pruneGraph(p){
    if(!g||!validId(g.id)||nodes.has(g.id)||groups.has(g.id)||typeof g.name!=='string'||!g.name.trim()||g.name.length>100||!Array.isArray(g.nodes))continue
    const list=[]
    for(const id of g.nodes)if(nodes.has(id)&&!members.has(id)){list.push(id);members.add(id)}
-   if(list.length){clean.push({...g,nodes:list});groups.add(g.id)}
+   if(list.length){
+    const next={...g,nodes:list}
+    if(typeof next.collapsed!=='boolean')delete next.collapsed
+    if(next.ports!==undefined){
+     const ports={}
+     for(const direction of ['inputs','outputs'])if(plainRecord(next.ports?.[direction]))ports[direction]=Object.fromEntries(Object.entries(next.ports[direction]).filter(([id,name])=>list.includes(id)&&validName(name)&&(direction==='outputs'||!!nodes.get(id)?.fx)))
+     next.ports=ports
+    }
+    clean.push(next);groups.add(g.id)
+   }
   }
   p.groups=clean
  }
+ pruneTyped(p)
  return p
 }
 export function createGroup(p,name,nodeIds){
@@ -126,13 +182,36 @@ export function createGroup(p,name,nodeIds){
  const nodes=nodeIndex(p),members=new Set((p.groups??[]).flatMap(g=>g.nodes))
  const ids=[...new Set(nodeIds)]
  if(!ids.length||ids.some(id=>!nodes.has(id)||members.has(id)))return null
- const group={id:newId(),name:name.trim(),nodes:ids}
+ const group={id:newId(),name:name.trim(),nodes:ids,collapsed:false}
  const existed=Object.hasOwn(p,'groups'),prev=p.groups
  p.groups=[...(p.groups??[]),group]
  try{validateGraph(p);return group}catch{
   if(existed)p.groups=prev;else delete p.groups
   return null
  }
+}
+export function renameGroupPort(p,groupId,direction,portId,name){
+ const group=p.groups?.find(g=>g.id===groupId),key=directionKey(direction)
+ if(!group||!key||!validName(name)||!group.nodes.includes(portId)||(key==='inputs'&&!nodeIndex(p).get(portId)?.fx))return false
+ return change(p,group,'ports',{...(group.ports??{}),[key]:{...(group.ports?.[key]??{}),[portId]:name.trim()}})
+}
+export function setGroupCollapsed(p,id,value){
+ const group=p.groups?.find(g=>g.id===id)
+ return !!group&&typeof value==='boolean'&&change(p,group,'collapsed',value)
+}
+export function connectGroupInput(p,groupId,portId,from){
+ const port=groupPorts(p,groupId).inputs.find(port=>port.id===portId)
+ if(!port)return false
+ const group=p.groups.find(g=>g.id===groupId)
+ if(group.nodes.includes(from)){
+  // Preserve the compound's boundary input if a caller redirects it internally.
+  const own=Object.hasOwn(group,'ports'),previous=group.ports
+  if(!renameGroupPort(p,groupId,'inputs',portId,port.name))return false
+  if(connectImage(p,from,port.nodeId))return true
+  if(own)group.ports=previous;else delete group.ports
+  return false
+ }
+ return connectImage(p,from,port.nodeId)
 }
 export function removeGroup(p,id){
  const next=p.groups?.filter(g=>g.id!==id)
@@ -147,7 +226,7 @@ export function cloneLayer(p,layerId){
  const ids=new Map([layer,...layer.fx].map(n=>[n.id,newId()]))
  for(const n of [layer,...layer.fx]){
   n.id=ids.get(n.id)
-  for(const prop of ['inputFrom','outputFrom','mapFrom','audioFrom','numberFrom','mask'])if(ids.has(n[prop]))n[prop]=ids.get(n[prop])
+  for(const prop of ['inputFrom','outputFrom','mapFrom','maskFrom','audioFrom','numberFrom','mask','colorFrom','vectorFrom','geometryFrom','triggerFrom'])if(ids.has(n[prop]))n[prop]=ids.get(n[prop])
   for(const prop of ['pos','endPos','numberPos','audioPos'])delete n[prop]
  }
  return layer

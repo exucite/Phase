@@ -80,3 +80,32 @@ export function effect(c,src,fx,t,map){
  }
  c.restore()
 }
+
+export const effectBlends=['source-over','multiply','screen','overlay','darken','lighten','color-dodge','color-burn','hard-light','soft-light','difference','exclusion','hue','saturation','color','luminosity','lighter']
+export const hasEffectControls=f=>f.mix!=null||f.blend!=null||f.maskFrom!=null||f.band!=null||f.response!=null||f.keys!=null
+export function effectNeedsMix(f){return (f.mix??100)!==100||!!f.maskFrom||!!(f.blend&&f.blend!=='source-over')}
+// Compute blend candidate over original without changing original or processed.
+export function blendEffect(target,original,processed,blend){
+ const c=target.getContext('2d')
+ c.save()
+ try{
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';c.clearRect(0,0,target.width,target.height)
+  c.drawImage(original,0,0);c.globalCompositeOperation=blend;c.drawImage(processed,0,0)
+ }finally{c.restore()}
+}
+// Premultiplied crossfade: original*(1-mask*mix)+processed*(mask*mix).
+// This also preserves unaffected source pixels when an effect erases alpha.
+// Both inputs are private scratch surfaces and may be changed in place.
+export function mixEffect(original,processed,mix,mask){
+ const a=original.getContext('2d'),b=processed.getContext('2d')
+ function weight(c,operation){
+  c.globalAlpha=mix;c.globalCompositeOperation=operation
+  if(mask)c.drawImage(mask,0,0)
+  else{c.fillStyle='#fff';c.fillRect(0,0,original.width,original.height)}
+ }
+ a.save();b.save()
+ try{
+  weight(a,'destination-out');weight(b,'destination-in')
+  a.globalAlpha=1;a.globalCompositeOperation='lighter';a.drawImage(processed,0,0)
+ }finally{b.restore();a.restore()}
+}

@@ -2,7 +2,8 @@ import {surfaces} from './src/surfaces.js'
 import {evaluate} from './src/animation.js'
 import {draw} from './src/generators.js'
 import {effect} from './src/effects.js'
-import {hasGraphLinks,renderGraph} from './src/graph-renderer.js'
+import {hasGraphLinks,renderGraph,graphRenderProject,temporalNames,temporalEffect} from './src/graph-renderer.js'
+import {compositionOpacity} from './src/typed-ports.js'
 export {generators,effects} from './src/registry.js'
 export {layer,templates} from './src/templates.js'
 export {release,prepare,compile,trimTextures,disposeResources,resourceStats} from './src/resources.js'
@@ -16,7 +17,7 @@ export function renderer(canvas){
   const unit=Math.min(w,h)/1000
   target.fillStyle=project.bg||'#070708'
   target.fillRect(0,0,w,h)
-  const layers=evaluate(project,time)
+  const layers=evaluate(project,time,levels)
   let used=0
   function renderLayer(l,depth=0,at=time,stop=null){
    const index=depth*2
@@ -59,6 +60,14 @@ export function renderer(canvas){
      c.restore()
      continue
     }
+    if(temporalNames.has(fx.name)){
+     if(!stop)temporalEffect(c,fx,at,w,h,earlier=>{
+      const index=layers.indexOf(l)
+      const past=evaluate(project,earlier)[index]
+      return {canvas:renderLayer(past,depth+1,earlier,fx)}
+     })
+     continue
+    }
     const sourceLayer=fx.mapFrom&&layers.find(x=>x.id===fx.mapFrom)
     // The map port taps the generator before effects or masks.
     const map=sourceLayer&&renderLayer({...sourceLayer,fx:[],mask:null},depth+1,at)
@@ -81,8 +90,7 @@ export function renderer(canvas){
   for(const l of layers){
    if(l.hidden)continue
    const image=renderLayer(l)
-   const extra=l.target==='opacity'?(levels[l.band-1]||0)*l.response/100:0
-   target.globalAlpha=Math.min(1,l.opacity/100+extra)
+   target.globalAlpha=compositionOpacity(l,levels)
    target.globalCompositeOperation=l.blend
    target.drawImage(image,0,0)
    target.globalAlpha=1
@@ -91,7 +99,7 @@ export function renderer(canvas){
   buffers.trim(used)
  }
  function render(...args){
-  try{if(hasGraphLinks(args[0]))renderGraph(target,buffers,...args)
+  try{if(hasGraphLinks(args[0]))renderGraph(target,buffers,graphRenderProject(args[0]),...args.slice(1))
    else frame(...args)}
   catch(error){
    // A nested draw may have thrown between save() and restore().

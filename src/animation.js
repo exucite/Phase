@@ -1,3 +1,4 @@
+import {evaluateTyped} from './typed-ports.js'
 export const properties={power:'Сила',scale:'Масштаб',angle:'Угол',opacity:'Непрозрачность',x:'X',y:'Y'}
 export const easing={
  Linear:x=>x,'Ease In':x=>x*x,'Ease Out':x=>1-(1-x)**2,
@@ -18,9 +19,9 @@ export function sample(keys,time){
  const a=keys[end-1],b=keys[end]
  return a.value+(b.value-a.value)*easing[a.ease]((time-a.time)/(b.time-a.time))
 }
-export function evaluate(p,time){
+export function evaluate(p,time,levels=[]){
  const sources=new Map(p.layers.map(l=>[l.id,l]))
- return p.layers.map(l=>{
+ const evaluated=p.layers.map(l=>{
   const out={...l}
   if(l.audioFrom)out.band=sources.get(l.audioFrom)?.band??0
   if(l.numberFrom)out.response=sources.get(l.numberFrom)?.response??0
@@ -30,4 +31,14 @@ export function evaluate(p,time){
   out.opacity=Math.max(0,Math.min(100,out.opacity))
   return out
  })
+ return evaluateTyped(evaluated,levels)
+}
+
+// Effect keyframes animate strength; audio modulation then adds the selected
+// band's normalized amplitude times response, clamped to the public 0..100 range.
+export function evaluateEffect(fx,time,levels=[]){
+ if(!fx.keys?.length&&!(fx.band&&fx.response))return fx
+ const base=fx.keys?.length?sample(fx.keys,time):fx.value
+ const signal=fx.band?Math.max(0,Math.min(1,levels[fx.band-1]||0)):0
+ return {...fx,value:Math.max(0,Math.min(100,base+signal*(fx.response||0)))}
 }

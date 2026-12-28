@@ -1,9 +1,50 @@
-import {evaluate} from './animation.js'
+import {evaluate,evaluateEffect} from './animation.js'
 import {draw} from './generators.js'
-import {effect} from './effects.js'
+import {effect,hasEffectControls,effectNeedsMix,blendEffect,mixEffect} from './effects.js'
 import {nodeIndex} from './node-graph.js'
+import {compositionOpacity} from './typed-ports.js'
 
-export const hasGraphLinks=project=>project.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom))
+export const hasGraphLinks=project=>project.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom||hasEffectControls(f)))
+
+// Renderer callers can construct an unsaved layer() directly. The saved model
+// already has durable IDs; assign temporary IDs only for an unlinked chain.
+export function graphRenderProject(project){
+ if(!project.layers.some(l=>!l.id||l.fx.some(f=>!f.id)))return project
+ if(project.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom)))return project
+ const used=new Set(project.layers.flatMap(l=>[l.id,...l.fx.map(f=>f.id)]))
+ let n=0
+ function uid(){let id;do{id='__render-'+n++}while(used.has(id));used.add(id);return id}
+ return {...project,layers:project.layers.map(l=>({...l,id:l.id??uid(),fx:l.fx.map(f=>({...f,id:f.id??uid()}))}))}
+}
+
+// Temporal effects reconstruct a short, deterministic delay line from frame
+// time. A historical pull skips all temporal effects in its upstream chain.
+export const temporalNames=new Set(['Echo','Trails','Motion Blur','Frame Delay'])
+export function temporalEffect(c,fx,at,w,h,sample){
+ const value=Math.max(0,Math.min(1,fx.value/100))
+ if(!value)return
+ c.save()
+ try{
+  if(fx.name==='Frame Delay'){
+   const earlier=Math.max(0,at-(1+Math.round(value*29))/60)
+   const previous=sample(earlier)
+   try{c.clearRect(0,0,w,h);c.drawImage(previous.canvas,0,0)}finally{previous.release?.()}
+   return
+  }
+  const motion=fx.name==='Motion Blur',echo=fx.name==='Echo'
+  c.globalCompositeOperation=motion?'source-over':'destination-over'
+  const count=motion?3:4
+  const interval=(motion?1:echo?3:2)*(1+value)/60
+  for(let i=1;i<=count;i++){
+   const earlier=at-i*interval
+   if(earlier<0)break
+   const previous=sample(earlier)
+   c.globalAlpha=motion?value/(count+1):echo?(value*.7)**i:value*(1-i/(count+1))*.55
+   const offset=echo?i*value*.015:0
+   try{c.drawImage(previous.canvas,w*offset,h*offset)}finally{previous.release?.()}
+  }
+ }finally{c.restore()}
+}
 
 // A fresh evaluation per frame. An image is owned by its caller until that
 // caller has copied it. Fan-out can recompute a node, but cannot overwrite
@@ -15,7 +56,7 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
  for(const layer of project.layers)outputs.set(layer.id,layer.outputFrom??layer.fx.at(-1)?.id??layer.id)
  const evaluated=new Map()
  function values(at){
-  if(!evaluated.has(at))evaluated.set(at,new Map(evaluate(project,at).map(l=>[l.id,l])))
+  if(!evaluated.has(at))evaluated.set(at,new Map(evaluate(project,at,at===time?levels:[]).map(l=>[l.id,l])))
   return evaluated.get(at)
  }
  const live=new Set(),active=new Set(),masks=new Set()
@@ -54,12 +95,35 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
   try{
    const l=values(at).get(node.layer.id)
    if(!node.fx)return generator(l,at)
-   const f=node.fx
+   const f=evaluateEffect(node.fx,at,at===time?levels:(node.fx.band&&node.fx.response?spectrum(at):[]))
    const input=image(node.input,at,past)
-   if(f.off)return input
+   if(f.off||f.mix===0)return input
+   const needsMix=effectNeedsMix(f)
+   function composed(processed){
+    if(!needsMix){if(processed!==input)free(input);return processed}
+    let candidate=processed
+    if(f.blend&&f.blend!=='source-over'){
+     candidate=alloc()
+     blendEffect(candidate.canvas,input.canvas,processed.canvas,f.blend)
+     free(processed)
+    }
+    if((f.mix??100)===100&&!f.maskFrom){free(input);return candidate}
+    let mask
+    if(f.maskFrom){
+     const source=values(at).get(f.maskFrom)
+     if(!source)throw Error('Источник маски эффекта отсутствует')
+     mask=generator(source,at)
+    }
+    try{mixEffect(input.canvas,candidate.canvas,(f.mix??100)/100,mask?.canvas)}finally{free(candidate);free(mask)}
+    return input
+   }
+   function temporalInput(){
+    if(!needsMix)return input
+    const result=alloc();result.ctx.drawImage(input.canvas,0,0);return result
+   }
    if(f.name==='Feedback'){
     if(past||!f.value)return input
-    const c=input.ctx
+    const processed=temporalInput(),c=processed.ctx
     c.save()
     try{
      c.globalCompositeOperation='destination-over'
@@ -72,7 +136,16 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
       try{c.drawImage(prev.canvas,-w*pad,-h*pad,w*(1+pad*2),h*(1+pad*2))}finally{free(prev)}
      }
     }finally{c.restore()}
-    return input
+    return composed(processed)
+   }
+   if(temporalNames.has(f.name)){
+    if(past||!f.value)return input
+    const processed=temporalInput()
+    temporalEffect(processed.ctx,f,at,w,h,earlier=>{
+     const prev=image(node.input,earlier,true)
+     return {canvas:prev.canvas,release:()=>free(prev)}
+    })
+    return composed(processed)
    }
    let map
    if(f.mapFrom){
@@ -80,8 +153,8 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
     if(source)map=generator(source,at) // raw generator, no effects or masks
    }
    const next=alloc()
-   try{effect(next.ctx,input.canvas,f,at,map?.canvas)}finally{free(input);free(map)}
-   return next
+   try{effect(next.ctx,input.canvas,f,at,map?.canvas)}finally{free(map)}
+   return composed(next)
   }finally{active.delete(key)}
  }
  function layerImage(l){
@@ -108,12 +181,12 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
    const l=preview.layer&&values(time).get(preview.id)
    if(preview.layer&&!l)throw Error('Слой не найден')
    const result=preview.layer?layerImage(l):image(preview.id)
+   if(l?.triggerActive===false)target.globalAlpha=0
    try{target.drawImage(result.canvas,0,0)}finally{free(result)}
   }else for(const l of values(time).values()){
    if(l.hidden)continue
    const result=layerImage(l)
-   const extra=l.target==='opacity'?(levels[l.band-1]||0)*l.response/100:0
-   target.globalAlpha=Math.min(1,l.opacity/100+extra)
+   target.globalAlpha=compositionOpacity(l,levels)
    target.globalCompositeOperation=l.blend
    try{target.drawImage(result.canvas,0,0)}finally{free(result)}
   }

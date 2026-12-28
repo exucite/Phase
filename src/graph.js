@@ -1,8 +1,10 @@
 import {renderer,generators,effects} from '../engine.js'
 import {bands,targets,canMask,move} from './project.js'
-import {nodeIndex,imageInput,imageOutput,connectImage,disconnectImage,connectOutput,disconnectOutput,createGroup,removeGroup} from './node-graph.js'
+import {nodeIndex,imageInput,imageOutput,connectImage,disconnectImage,connectOutput,disconnectOutput,createGroup,removeGroup,groupPorts,renameGroupPort,setGroupCollapsed,connectGroupInput} from './node-graph.js'
+import {connectTyped,disconnectTyped} from './typed-ports.js'
 
-const colors={image:'#77d9ff',audio:'#ff9850',number:'#81dc9d',mask:'#d4a9ff'}
+const colors={image:'#77d9ff',audio:'#ff9850',number:'#81dc9d',mask:'#d4a9ff',color:'#f49ccc',vector:'#5adbcf',geometry:'#b59af7',trigger:'#f7d96c'}
+const typedNames={color:'Color',vector:'Vector',geometry:'Geometry',trigger:'Trigger'}
 export function graph(root,p,selected,change,select,notify,time,levels,spectrum,options={}){
  const previews=[],renderers=[]
  const scroll=[root.scrollLeft,root.scrollTop]
@@ -12,7 +14,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  const nodes=nodeIndex(p)
  const chosen=new Set((root.graphSelection||[]).filter(id=>nodes.has(id)))
  const groups=p.groups||[]
- const explicit=p.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom))
+ const explicit=p.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom)||Object.keys(typedNames).some(type=>l[type+'From']))||groups.some(g=>g.collapsed)
  const dag=root.dataset.graphMode==='dag'||explicit
  const unitNodes=new Map(),outputPorts=new Map(),groupBoxes=[]
  const toolbar=document.createElement('div')
@@ -38,7 +40,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   if(chosen.size<2)return notify('Выберите два или больше узлов')
   const result=createGroup(p,groupName.value.trim()||'Группа',Array.from(chosen))
   if(!result)return notify('Выберите узлы вне существующих групп')
-  chosen.clear();root.graphSelection=[];change()
+  chosen.clear();root.graphSelection=[];root.graphGroupChoice=result.id;change()
  })
  group.id='graphGroup'
  const groupName=document.createElement('input')
@@ -50,12 +52,22 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  groupList.add(new Option('Группы',''))
  for(const g of groups)groupList.add(new Option(g.name,g.id))
  toolbar.append(groupList)
+ groupList.value=groups.find(g=>g.id===root.graphGroupChoice)?.id||''
  groupList.onchange=()=>{
+  root.graphGroupChoice=groupList.value
   chosen.clear()
   const g=groups.find(g=>g.id===groupList.value)
   if(g)for(const id of g.nodes)chosen.add(id)
   selection();minimap()
  }
+ const collapse=button(toolbar,'Свернуть / развернуть',()=>{
+  const g=groups.find(g=>g.id===groupList.value)
+  if(!g)return notify('Выберите группу')
+  if(!setGroupCollapsed(p,g.id,!g.collapsed))return notify('Не удалось изменить группу')
+  if(!g.collapsed)root.dataset.graphMode='dag'
+  change()
+ })
+ collapse.id='graphCollapse'
  button(toolbar,'Разгруппировать',()=>{
   if(!groupList.value||!removeGroup(p,groupList.value))return notify('Выберите группу')
   chosen.clear();root.graphSelection=[];change()
@@ -123,6 +135,8 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  function wires(){
   svg.replaceChildren()
   for(const [a,b,type] of links){
+   if(!a.getClientRects().length||!b.getClientRects().length)continue
+   if(a.closest('.graph-compound')&&a.closest('.graph-compound')===b.closest('.graph-compound'))continue
    const center=el=>{
     const r=el.getBoundingClientRect(),base=board.getBoundingClientRect()
     return [(r.left-base.left+r.width/2)/zoom,(r.top-base.top+r.height/2)/zoom]
@@ -145,13 +159,14 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  function selection(){
   root.graphSelection=[...chosen]
   for(const [id,el] of unitNodes)el.classList.toggle('graph-chosen',chosen.has(id))
+  for(const card of root.querySelectorAll('.graph-compound'))card.classList.toggle('graph-chosen',groups.find(g=>g.id===card.dataset.groupId)?.nodes.some(id=>chosen.has(id))||false)
  }
  function minimap(){
   const c=mini.getContext('2d')
   if(!c)return
   const w=Math.max(board.offsetWidth,1),h=Math.max(board.offsetHeight,1)
   c.clearRect(0,0,140,70);c.fillStyle='#15161b';c.fillRect(0,0,140,70)
-  for(const el of board.querySelectorAll('.unit')){
+  for(const el of board.querySelectorAll('.unit:not([hidden])')){
    c.fillStyle=el.classList.contains('graph-chosen')?'#ffd18e':'#68718b'
    c.fillRect(el.offsetLeft/w*140,el.offsetTop/h*70,Math.max(3,el.offsetWidth/w*140),Math.max(2,el.offsetHeight/h*70))
   }
@@ -210,13 +225,13 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   return el
  }
  function out(el,type,data){
-  const b=button(el,type==='mask'?'Маска ●':'Выход ●',()=>{
+  const b=button(el,type==='mask'?'Маска ●':typedNames[type]?typedNames[type]+' ●':'Выход ●',()=>{
    const same=pending?.b===b
    pending?.b.classList.remove('armed')
    pending=same?null:{type,b,...data}
    b.classList.toggle('armed',!same)
   })
-  b.className='out'
+  b.className=typedNames[type]?'typed-out':'out'
   b.dataset.portType=type
   if(type==='mask')b.setAttribute('aria-label','Выход маски слоя')
   b.style.color=colors[type]
@@ -229,11 +244,12 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    change()
   })
   b.style.color=colors[type]
+  b.dataset.inputType=type
   if(reset){
    const clear=()=>{if(reset())change();else notify('Не удалось сбросить соединение: проверьте циклы')}
    b.oncontextmenu=e=>{e.preventDefault();clear()}
    const r=button(el,'×',clear)
-   r.className='graph-reset';r.title='Вернуть связь по умолчанию';r.setAttribute('aria-label','Сбросить '+label)
+   r.className='graph-reset';r.title='Вернуть связь по умолчанию';r.setAttribute('aria-label','Сбросить '+label);b.graphReset=r
   }
   if(source)links.push([source,b,type])
   return b
@@ -246,7 +262,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   el.append(canvas)
   previews.push((t,bands)=>{
    const bounds=el.getBoundingClientRect(),clip=root.getBoundingClientRect()
-   if(bounds.bottom<clip.top||bounds.top>clip.bottom||bounds.right<clip.left||bounds.left>clip.right)return
+   if(!bounds.width||!bounds.height||bounds.bottom<clip.top||bounds.top>clip.bottom||bounds.right<clip.left||bounds.left>clip.right)return
    try{
     if(layerOutput&&draw.renderLayer)draw.renderLayer(p,layerOutput,t,bands,spectrum)
     else if(nodeId&&draw.renderNode)draw.renderNode(p,nodeId,t,bands,spectrum)
@@ -255,9 +271,9 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    catch{canvas.title='Нет WebGL'}
   })
  }
- const masks=[],maps=[],raw=new Map(),inputs=[],ends=[]
+ const masks=[],maps=[],raw=new Map(),inputs=[],ends=[],mainInputs=new Map(),typedOutputs=new Map(),typedInputs=[]
  p.layers.forEach((l,i)=>{
-  const y=22+i*248
+  const y=22+i*(dag?410:248)
   const audio=node(l,'audioPos',18,y,'Аудио',i)
   const chooser=document.createElement('select')
   chooser.setAttribute('aria-label','Частота')
@@ -281,6 +297,17 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   numberPorts.set(l.id,n)
   masks.push([gen,l])
   let last=out(gen,'image',{l,id:l.id})
+  if(dag){
+   const typed=document.createElement('div')
+   typed.className='graph-typed';gen.append(typed)
+   for(const [type,name] of Object.entries(typedNames)){
+    const row=document.createElement('div');row.className='graph-typed-row';typed.append(row)
+    const source=out(row,type,{l,id:l.id})
+    source.setAttribute('aria-label',name+' выход')
+    typedOutputs.set(type+':'+l.id,source)
+    typedInputs.push([row,type,name,l])
+   }
+  }
   raw.set(l.id,last);outputPorts.set(l.id,last)
   l.fx.forEach((f,j)=>{
    const el=node(f,'pos',418+200*j,y,f.name,i,f.id)
@@ -291,11 +318,16 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    last=out(el,'image',{l,id:f.id});outputPorts.set(f.id,last)
   })
   sources.set(l.id,last)
-  const end=node(l,'endPos',418+200*l.fx.length,y,'Холст',i)
+  const end=node(l,'endPos',418+200*l.fx.length,y,dag?'Output':'Холст',i)
+  end.dataset.outputLayerId=l.id
   preview(end,null,null,null,dag?l.id:null)
   ends.push([end,l,last])
  })
- for(const [el,f] of inputs)input(el,'image','Вход',s=>dag?connectImage(p,s.id,f.id):move(p,f.id,s.id),outputPorts.get(imageInput(p,f.id)),dag&&f.inputFrom?()=>disconnectImage(p,f.id):null)
+ for(const [el,f] of inputs)mainInputs.set(f.id,input(el,'image','Вход',s=>dag?connectImage(p,s.id,f.id):move(p,f.id,s.id),outputPorts.get(imageInput(p,f.id)),dag&&f.inputFrom?()=>disconnectImage(p,f.id):null))
+ for(const [row,type,name,l] of typedInputs){
+  const b=input(row,type,name,s=>connectTyped(p,type,s.id,l.id),typedOutputs.get(type+':'+l[type+'From']),l[type+'From']?()=>disconnectTyped(p,type,l.id):null)
+  b.setAttribute('aria-label',name+' вход')
+ }
  for(const [end,l,last] of ends){
   const source=outputPorts.get(imageOutput(p,l.id))
   sources.set(l.id,source)
@@ -310,11 +342,10 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    button(end,l.hidden?'Показать':'Скрыть',()=>{l.hidden=!l.hidden;change()})
   }
  }
- for(const g of groups){
+ for(const g of groups.filter(g=>!g.collapsed)){
   const box=document.createElement('div')
   box.className='graph-group';box.textContent=g.name;board.prepend(box);groupBoxes.push([box,g])
  }
- selection();updateGroups()
  for(const [el,l] of masks){
   const source=p.layers.find(x=>x.id===l.audioFrom)||l
   input(el,'audio',bands[source.band],s=>{
@@ -337,6 +368,116 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   f.mapFrom=f.mapFrom===s.l.id?null:s.l.id
   return true
  },raw.get(f.mapFrom))
+ // The collapsed card moves actual port controls rather than creating duplicate
+ // data sources. This keeps click handlers, raw IDs and reset semantics intact.
+ for(const g of groups.filter(g=>g.collapsed)){
+  const members=g.nodes.map(id=>[id,unitNodes.get(id)]).filter(([,el])=>el)
+  if(!members.length)continue
+  const card=document.createElement('div')
+  card.className='unit graph-compound'
+  card.dataset.groupId=g.id
+  card.style.left=Math.max(0,Math.min(...members.map(([,el])=>el.offsetLeft)))+'px'
+  card.style.top=Math.max(0,Math.min(...members.map(([,el])=>el.offsetTop)))+'px'
+  board.append(card)
+  let dragged=false
+  const positions=members.map(([id,el])=>[nodes.get(id).fx??nodes.get(id).layer,el.offsetLeft,el.offsetTop])
+  const title=button(card,g.name+' · '+g.nodes.length+' узл.',()=>{
+   if(dragged)return
+   root.graphGroupChoice=g.id;groupList.value=g.id;chosen.clear()
+   for(const id of g.nodes)chosen.add(id)
+   selection();minimap()
+  })
+  title.setAttribute('aria-label','Выбрать группу '+g.name)
+  title.title='Выбрать или переместить группу'
+  title.onpointerdown=e=>{
+   dragged=false
+   const x0=card.offsetLeft,y0=card.offsetTop
+   const initial=positions.map(([obj,x,y])=>[obj,obj.pos?.[0]??x,obj.pos?.[1]??y])
+   title.setPointerCapture(e.pointerId)
+   title.onpointermove=t=>{
+    if(!title.hasPointerCapture(e.pointerId))return
+    const dx=(t.clientX-e.clientX)/zoom,dy=(t.clientY-e.clientY)/zoom
+    if(Math.hypot(dx,dy)<4)return
+    dragged=true
+    const tx=Math.max(-x0,Math.min(20000-Math.max(...initial.map(([,x])=>x)),dx))
+    const ty=Math.max(-y0,Math.min(20000-Math.max(...initial.map(([,x,y])=>y)),dy))
+    for(const [obj,x,y] of initial)obj.pos=[x+tx,y+ty]
+    card.style.left=x0+tx+'px';card.style.top=y0+ty+'px'
+    board.style.minWidth=Math.max(board.offsetWidth,card.offsetLeft+card.offsetWidth+20)+'px'
+    board.style.minHeight=Math.max(board.offsetHeight,card.offsetTop+card.offsetHeight+20)+'px'
+    wires();minimap()
+   }
+  }
+  const expand=button(card,'Развернуть',()=>{
+   if(!setGroupCollapsed(p,g.id,false))return notify('Не удалось развернуть группу')
+   root.graphGroupChoice=g.id;change()
+  })
+  expand.className='graph-expand'
+  const ports=groupPorts(p,g.id)
+  const exposed=new Set()
+  const addPort=(port,direction,element)=>{
+   if(!element)return
+   exposed.add(element)
+   const row=document.createElement('div')
+   row.className='graph-group-port'
+   row.dataset.groupPortDirection=direction;row.dataset.groupPortId=port.id
+   card.append(row)
+   element.textContent=direction==='inputs'?'● '+port.name:port.name+' ●'
+   element.setAttribute('aria-label',(direction==='inputs'?'Вход группы ':'Выход группы ')+port.name)
+   if(direction==='inputs'){
+    element.onclick=()=>{
+     if(!pending||pending.type!=='image')return notify('Сначала выберите выход изображения')
+     if(!connectGroupInput(p,g.id,port.id,pending.id))return notify('Связь невозможна: проверьте циклы')
+     change()
+    }
+   }
+   row.append(element)
+   if(element.graphReset)row.append(element.graphReset)
+   const rename=document.createElement('input')
+   rename.value=port.name;rename.maxLength=80;rename.className='graph-port-name'
+   rename.setAttribute('aria-label','Имя '+(direction==='inputs'?'входа ':'выхода ')+port.name)
+   rename.onchange=()=>{
+    if(!renameGroupPort(p,g.id,direction,port.id,rename.value.trim())){rename.value=port.name;return notify('Некорректное имя порта')}
+    change()
+   }
+   row.append(rename)
+  }
+  for(const port of ports.inputs)addPort(port,'inputs',mainInputs.get(port.nodeId))
+  for(const port of ports.outputs)addPort(port,'outputs',outputPorts.get(port.nodeId))
+  const hiddenPorts=[]
+  for(const [id,el] of members){
+   if(mainInputs.has(id)&&!ports.inputs.some(port=>port.nodeId===id))hiddenPorts.push(['inputs',id,'Вход · '+el.querySelector('button').textContent])
+   if(!ports.outputs.some(port=>port.nodeId===id))hiddenPorts.push(['outputs',id,'Выход · '+el.querySelector('button').textContent])
+  }
+  if(hiddenPorts.length){
+   const picker=document.createElement('select')
+   picker.setAttribute('aria-label','Добавить порт группы')
+   picker.add(new Option('Открыть порт',''))
+   hiddenPorts.forEach(([direction,id,name],i)=>picker.add(new Option(name,i)))
+   card.append(picker)
+   button(card,'Открыть',()=>{
+    if(picker.value==='')return
+    const [direction,id,name]=hiddenPorts[+picker.value]
+    if(renameGroupPort(p,g.id,direction,id,name))change()
+   }).className='graph-expose-port'
+  }
+  // Retain secondary ports (audio, number, map, mask, typed controls) so grouping
+  // never removes external links or prevents editing a grouped generator.
+  for(const [id,el] of members){
+   const controls=[...el.querySelectorAll('[data-input-type],[data-port-type]')].filter(b=>b!==mainInputs.get(id)&&b!==outputPorts.get(id)&&!exposed.has(b))
+   if(controls.length){
+    const row=document.createElement('div');row.className='graph-secondary-ports'
+    const label=document.createElement('small');label.textContent=el.querySelector('button').textContent;row.append(label)
+    for(const b of controls){row.append(b);if(b.graphReset)row.append(b.graphReset)}
+    card.append(row)
+   }
+   el.hidden=true
+  }
+  card.classList.toggle('graph-chosen',g.nodes.some(id=>chosen.has(id)))
+  board.style.minHeight=Math.max(board.offsetHeight,card.offsetTop+card.offsetHeight+20)+'px'
+  board.style.minWidth=Math.max(board.offsetWidth,card.offsetLeft+card.offsetWidth+20)+'px'
+ }
+ selection();updateGroups()
  if(!p.layers.length)board.textContent='Добавьте слой через «+ Слой»'
  scale(zoom)
  root.scrollTo(...scroll)

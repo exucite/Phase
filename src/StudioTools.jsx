@@ -28,7 +28,8 @@ function ProjectTools({state, actions}) {
         value={state.name} onChange={event => actions.rename(event.target.value)} />
     </div>
     <div role="group" aria-label="Рабочая область" className="views">
-      <ToggleButton id="view" size="sm" variant="ghost" isSelected={!state.graph}
+      <ToggleButton id="simple" size="sm" variant="ghost" isSelected={state.simple} onChange={actions.simple}>Simple</ToggleButton>
+      <ToggleButton id="view" size="sm" variant="ghost" isSelected={!state.graph&&!state.simple}
         onChange={() => actions.graph(false)}><Image />Холст</ToggleButton>
       <ToggleButton id="graph" size="sm" variant="ghost" isSelected={state.graph}
         onChange={() => actions.graph(true)}><Workflow />Граф</ToggleButton>
@@ -98,7 +99,7 @@ export function mountTools(actions) {
   const audio = document.querySelector('#audioActions')
   const mobile = document.querySelector('#mobileTools')
   const trackImport = document.querySelector('#importTrack')
-  let state = {panel:"layers",focus:false,name:'', ratio:'4:5', loading:true, graph:false, transforming:false}
+  let state = {panel:"layers",focus:false,name:'', ratio:'4:5', loading:true, graph:false, simple:false, transforming:false}
   return function update(changes) {
     state = {...state, ...changes}
     root.render(<>
