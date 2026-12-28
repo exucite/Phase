@@ -46,6 +46,40 @@ html:root.light,html:root[data-theme="light"]{
  --phase-shader-start:#e5e9ff;
  --phase-shader-end:#c6d1ed;
 }
+@media(max-width:950px){
+ html:root.dark{
+  --phase-canvas:#0b0b0d;
+  --phase-surface:#151517;
+  --phase-surface-raised:#242427;
+  --phase-surface-hover:#303033;
+  --phase-border:#323235;
+  --phase-border-strong:#656569;
+  --phase-text:#faf9f7;
+  --phase-text-muted:#aaa9ae;
+  --phase-accent:#ff8c51;
+  --phase-accent-foreground:#201007;
+  --phase-accent-soft:#41271c;
+  --phase-selected:#36251e;
+  --phase-focus:#ffab76;
+  --phase-timeline:#212124;
+  --phase-shader-start:#151517;
+  --phase-shader-end:#4e291c;
+ }
+ html:root.light{
+  --phase-canvas:#f5f4f2;
+  --phase-surface:#fff;
+  --phase-surface-raised:#eeece9;
+  --phase-border:#dedad6;
+  --phase-text:#212021;
+  --phase-text-muted:#66615f;
+  --phase-accent:#ad4006;
+  --phase-accent-soft:#ffdfcd;
+  --phase-selected:#ffebdf;
+  --phase-focus:#a13c00;
+  --phase-shader-start:#fff;
+  --phase-shader-end:#ffe6d8;
+ }
+}
 /* Names shared by both component systems. HeroUI uses --muted as text;
    shadcn's bg-muted is mapped to the separate raised surface below. */
 html:root,html:root.dark,html:root.light,html:root[data-theme]{

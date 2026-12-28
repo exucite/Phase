@@ -1,6 +1,11 @@
 // Mobile viewport and focus management only. Studio owns panel selection and
 // all project state; this shell never duplicates or reparents live controls.
-export const mobileLayout=()=>typeof matchMedia!=='undefined'&&matchMedia('(max-width:950px)').matches
+const breakpoint=matchMedia('(max-width:950px)')
+export const mobileLayout=()=>breakpoint.matches
+export function subscribeMobileLayout(listener){
+ breakpoint.addEventListener('change',listener)
+ return ()=>breakpoint.removeEventListener('change',listener)
+}
 
 export function installMobileShell(actions){
  const main=document.querySelector('main')
@@ -9,9 +14,8 @@ export function installMobileShell(actions){
  const exit=document.getElementById('mobileFullscreenExit')
  exit?.addEventListener('click',()=>actions.fullscreen())
  document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&main.classList.contains('mobile-fullscreen')){event.preventDefault();actions.fullscreen();document.getElementById('full')?.focus({preventScroll:true})}
+  if(event.key==='Escape'&&main.classList.contains('mobile-fullscreen')){event.preventDefault();actions.fullscreen();document.querySelector('#mobileExpand button')?.focus({preventScroll:true})}
  })
- const breakpoint=matchMedia('(max-width:950px)')
  const viewport=window.visualViewport
  let keyboardOpen=false,visibleHeight=0,frame=0,stableHeight=0,lastWidth=0,lastEditable=null
  const editable=el=>el?.matches('textarea,[contenteditable=true],input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])')

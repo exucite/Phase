@@ -1,3 +1,4 @@
+import {mobileLayout} from './src/mobile-shell.js'
 import {mountTools} from './src/StudioTools.jsx'
 import {mountMobileControls} from './src/mobile-controls.js'
 import {initTheme} from './src/mobile-theme.js'
@@ -147,7 +148,8 @@ function download(blob,ext){
  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
 function resize(){
- const k=Math.max(0,Math.min((stage.clientWidth-34)/project.width,(stage.clientHeight-34)/project.height))
+ const inset=mobileLayout()&&!transforming?16:34
+ const k=Math.max(0,Math.min((stage.clientWidth-inset)/project.width,(stage.clientHeight-inset)/project.height))
  art.style.width=project.width*k+'px'
  art.style.height=project.height*k+'px'
  // Size only the editor preview to the phone display. Exports use separate canvases.
@@ -167,8 +169,8 @@ function syncRatio(){
  const ratio=Object.keys(ratios).find(k=>ratios[k][0]===project.width&&ratios[k][1]===project.height)||'Свой размер'
  updateTools({ratio})
 }
-function changeRatio(e){
- const size=ratios[e.target.value]
+function changeRatio(value){
+ const size=ratios[value]
  if(size){
   ;[project.width,project.height]=size
   syncRatio()
@@ -755,6 +757,7 @@ function toggleTransform(value){
  transforming=value
  updateTools({transforming})
  toggleGraph(false)
+ resize()
  handles()
 }
 for(const btn of document.querySelectorAll('#transform button')){
@@ -822,6 +825,7 @@ const db=new Promise((resolve,reject)=>{
  request.onerror=()=>reject(request.error)
 })
 openProject(project,0)
+if(mobileLayout())selectPanel('canvas')
 clearTimeout(autosave)
 const store=(method,...args)=>storeIn('projects',method,...args)
 const groupStore=(method,...args)=>storeIn('groups',method,...args)
@@ -1038,7 +1042,22 @@ function ruler(){
  }
  renderLane()
 }
-new ResizeObserver(ruler).observe(wave)
+// Cache the compact display style outside the playback loop.
+let waveStyle
+function syncWaveStyle(){
+ const style=getComputedStyle(wave)
+ waveStyle=mobileLayout()?{
+  played:style.getPropertyValue('--phase-accent'),
+  remaining:style.getPropertyValue('--phase-text-muted'),
+  stride:Math.max(1,Math.round(4*wave.width/Math.max(1,wave.clientWidth)))
+ }:undefined
+ dirty=true
+}
+new ResizeObserver(()=>{
+ ruler()
+ syncWaveStyle()
+}).observe(wave)
+window.addEventListener('phase-theme-change',syncWaveStyle)
 for(const area of [$('#ruler'),$('#laneKeys')]){
  area.onpointerdown=e=>{
   if(e.target.closest('button'))return
@@ -1066,8 +1085,14 @@ function frame(){
   for(const picker of frequencyPickers)picker.update()
   if(previousLength!==sound.length){previousLength=sound.length;syncLoop();ruler()}
   $('#cursor').style.left=100*t/sound.length+'%'
-  sound.waveform(wave,project.markers)
-  $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
+  sound.waveform(wave,project.markers,waveStyle)
+  const elapsed=clock(t),total=clock(Math.round(sound.length))
+  const stamp=elapsed+' / '+total
+  if($('time').textContent!==stamp){
+   $('#elapsed').textContent=elapsed
+   $('#total').textContent=total
+   $('time').textContent=stamp
+  }
   if(wasPlaying!==sound.playing()){
    wasPlaying=sound.playing()
    updateTools({playing:wasPlaying})

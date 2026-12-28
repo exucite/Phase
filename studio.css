@@ -273,7 +273,7 @@ header .views [aria-pressed=true]{background:#343742;color:#fff;box-shadow:0 1px
 #save{background:#282a33;border:1px solid #3c3f4a}
 #export{color:var(--accent-foreground);background:var(--accent)}
 .analog-link{display:block;color:var(--accent);margin-bottom:14px}
-:is(header,#audioActions,#playback) button[aria-label]:not(#save,#mute,#projects,.toggle-button),
+:is(header,#audioActions,#playback) button[aria-label]:not(#save,#mute,#projects,#mobileMore,#export,.toggle-button),
 .canvas-actions .toggle-button{width:34px;min-width:34px;padding:0}
 header .lucide,.transport .lucide{width:17px;height:17px;stroke-width:1.9}
 header button:not(#export,.toggle-button),.transport button:not(#play){color:#d8dbe6}

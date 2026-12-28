@@ -157,18 +157,24 @@ def studio_smoke(page):
     panel(page,'Просмотр')
     before_name=page.input_value('#name')
     before_count=page.locator('#layers .layer').count()
+    page.locator('#mobileMore').tap()
     page.locator('#simple').tap()
     expect(page.locator('#simpleControls')).to_be_visible()
     page.locator('#simplePower').fill('73');page.locator('#simplePower').dispatch_event('change')
+    page.locator('#mobileMore').tap()
     page.locator('#view').tap()
+    expect(page.locator('main')).to_have_attribute('data-panel','canvas')
     panel(page,'Настройки')
     expect(page.locator('#controls')).to_be_visible()
     assert page.get_by_role('slider',name='Сила',exact=True).input_value()=='73'
     screenshot(page,'studio-390-settings')
+    page.locator('#mobileMore').tap()
     page.locator('#graph').tap()
     expect(page.locator('#nodes')).to_be_visible()
     screenshot(page,'studio-390-graph')
+    page.locator('#mobileMore').tap()
     page.locator('#view').tap()
+    expect(page.locator('main')).to_have_attribute('data-panel','canvas')
     assert page.input_value('#name')==before_name and page.locator('#layers .layer').count()==before_count
     print('Studio Simple/Studio/Graph shared state passed',flush=True)
     panel(page,'Слои');expect(page.locator('.stack')).to_be_visible()
@@ -210,6 +216,9 @@ def studio_smoke(page):
     assert project['name'].endswith(' QA') and len(project['layers'])==before_count
     assert any(l['power']==73 for l in project['layers'])
     print('Studio project JSON passed',flush=True)
+    panel(page,'Таймлайн')
+    for selector in ('#upload','#tempoToggle','#mark','#mute','#monitorMute'):
+        target(page,selector)
     page.locator('#tempoToggle').tap();expect(page.locator('#tempoPanel')).to_be_visible()
     box=page.locator('#tempoPanel').bounding_box()
     assert box and box['x']>=-1 and box['x']+box['width']<=391 and box['y']>=-1 and box['y']+box['height']<=845,box
@@ -217,6 +226,7 @@ def studio_smoke(page):
     expect(page.locator('#tempoToggle')).to_contain_text('125 BPM')
     screenshot(page,'studio-390-tempo')
     page.locator('#bpm').press('Escape');expect(page.locator('#tempoPanel')).not_to_be_visible()
+    panel(page,'Просмотр')
     page.locator('#jumpStart').tap();page.locator('#play').tap()
     expect(page.locator('#play')).to_have_attribute('aria-label','Пауза')
     page.locator('#play').tap();expect(page.locator('#play')).to_have_attribute('aria-label','Воспроизвести')
@@ -259,6 +269,15 @@ with sync_playwright() as pw:
     page=mobile.new_page();page.set_default_timeout(60_000);errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
     route_demo(page);page.goto(URL+'/');page.wait_for_selector('#play:enabled')
+    if not BASELINE:
+        expect(page.locator('main')).to_have_attribute('data-panel','canvas')
+        page.set_viewport_size(dict(width=402,height=664))
+        expect(page.locator('#wave')).to_be_visible()
+        assert page.locator('#art').bounding_box()['height']>=390
+        panel(page,'Слои')
+        assert page.locator('#art').bounding_box()['height']>=210
+        screenshot(page,'studio-402-layers')
+        panel(page,'Просмотр')
     for w,h in (MOBILE[2:3] if os.getenv('MOBILE_QUICK')=='1' else MOBILE):
         page.set_viewport_size(dict(width=w,height=h));page.evaluate('scrollTo(0,0)')
         if not BASELINE:
@@ -268,11 +287,18 @@ with sync_playwright() as pw:
             for id in ('canvas','layers','settings','library','timeline'):
                 target(page,f'#mobileTools [data-mobile-panel="{id}"]')
             target(page,'#mobileMore')
+            target(page,'#mobileExpand button')
+            # Keep the actual artwork prominent even with browser chrome.
+            assert page.locator('#art').bounding_box()['height']>=h*.5
             for selector in ('#projects','#save','#export','#simple','#view','#graph','#transformMode','#full','#play','#jumpStart','#jumpEnd','#upload','#tempoToggle','#mark','#mute','#monitorMute'):
                 if page.locator(selector).is_visible():target(page,selector)
             input_font(page,'#name')
             nonoverlap(page,['#mobileTools [data-mobile-panel]','#mobileMore','header #projects','header #name','header #save','header #export','header .views button','header .canvas-actions button','header #ratio','header .history button','.volume-control','#monitorMute','#mute','#tempoToggle','#upload','#mark'])
         geometry(page,f'studio-{w}');screenshot(page,f'studio-{w}')
+        if not BASELINE:
+            panel(page,'Таймлайн')
+            nonoverlap(page,['#upload','#tempoToggle','#monitorMute','.volume-control','#mute','#mark'])
+            panel(page,'Просмотр')
     page.set_viewport_size(dict(width=LANDSCAPE[0],height=LANDSCAPE[1]));page.evaluate('scrollTo(0,0)')
     if not BASELINE:
         panel(page,'Просмотр')
@@ -280,6 +306,11 @@ with sync_playwright() as pw:
         assert nav and nav['y']>=0 and nav['y']+nav['height']<=LANDSCAPE[1]+1,nav
         nonoverlap(page,['#mobileTools [data-mobile-panel]','#mobileMore','header #projects','header #name','header #save','header #export','header .views button','header .canvas-actions button','header #ratio','header .history button','.volume-control','#monitorMute','#mute','#tempoToggle','#upload','#mark'])
     geometry(page,'studio-landscape');screenshot(page,'studio-landscape')
+    if not BASELINE:
+        panel(page,'Таймлайн')
+        nonoverlap(page,['article','.deck','#mobileTools'])
+        screenshot(page,'studio-landscape-timeline')
+        panel(page,'Просмотр')
     print('Studio viewport geometry passed',flush=True)
     if not BASELINE:studio_smoke(page)
     page.goto(URL+'/analog.html');page.wait_for_selector('#play')

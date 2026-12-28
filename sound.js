@@ -127,7 +127,7 @@ export async function load(file){
   return true
  }catch(error){if(controller.signal.aborted||id!==request)return false;throw error}
 }
-export function waveform(canvas,markers=[]){
+export function waveform(canvas,markers=[],style){
  const c=canvas.getContext('2d')
  const {width,height}=canvas
  const mid=height/2
@@ -154,11 +154,14 @@ export function waveform(canvas,markers=[]){
  }
  const x=width*position()/length
  const bars=buffer && !silent ? waveform.bars : null
- c.fillStyle='#d3d4ff'
- for(let i=0;i<width;i++){
-  if(i===Math.floor(x))c.fillStyle='#aaa8f8'
-  const h=bars?1+(mid-3)*(bars[i]/waveform.max)**0.72:1
-  c.fillRect(i,mid-h,1,2*h)
+ const stride=style?.stride ?? 1
+ const thickness=style?Math.max(1,Math.round(stride*.57)):1
+ c.fillStyle=style?.played ?? '#d3d4ff'
+ for(let i=0;i<width;i+=stride){
+  if(i<=x && x<i+stride)c.fillStyle=style?.remaining ?? '#aaa8f8'
+  const amplitude=bars?bars[i]/waveform.max:0
+  const h=style?3+mid*.73*amplitude:1+(mid-3)*amplitude**.72
+  c.fillRect(i,mid-h,thickness,2*h)
  }
  c.fillStyle='#ffbe63'
  for(const t of markers)c.fillRect(Math.min(width-2,Math.round(width*t/length)),0,2,height)

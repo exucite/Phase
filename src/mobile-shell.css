@@ -1,57 +1,139 @@
 /* Mobile-only layout; the desktop Studio grid remains the source of truth. */
-#mobileTools,#mobileFullscreenExit,.mobile-label-short{display:none}
+#mobileTools,#mobileFullscreenExit,#mobileExpand,.seek-time{display:none}
 .project-id.phase-shader-host{border-radius:8px}
 .phase-theme-desktop{flex:none}
 @media (max-width:950px){
  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
  body{display:flex;flex-direction:column;height:var(--phase-mobile-height,100dvh);min-width:0}
- body>header{flex:0 0 auto;min-width:0;max-width:100%;height:auto;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;grid-template-areas:"project project output" "history view canvas";gap:3px 4px;padding:max(4px,env(safe-area-inset-top,0px)) max(8px,var(--phase-safe-right)) 4px max(8px,var(--phase-safe-left))}
- body>header .project-id{min-width:0;overflow:hidden}
- body>header .project-id #name{min-width:0;max-width:100%;width:100%;height:var(--phase-target);font-size:var(--phase-input-size)}
- body>header .brand{display:flex;align-items:center;min-height:var(--phase-target)}
- body>header .project-id :focus-visible{outline-offset:-3px}
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+ body>header{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"project output";
+  grid-template-rows:44px;
+  padding:calc(6px + var(--phase-safe-top)) max(12px,var(--phase-safe-right)) 6px max(12px,var(--phase-safe-left));
+  gap:4px;
+  border-bottom:0;
+ }
+ body>header .project-id{min-width:0;gap:8px}
+ body>header .phase-shader-accent{opacity:.52;mask-image:linear-gradient(90deg,black,transparent 65%)}
+ body>header .project-id #projects{min-width:64px;width:auto;height:44px;flex:none;padding:0 6px;color:var(--phase-text)}
+ body>header #projects .brand{font-size:21px;padding:0;margin:0;letter-spacing:-1.6px}
+ body>header #name{min-width:0;flex:1;height:44px;padding:0 4px;font-size:16px;letter-spacing:-.3px}
  body>header .project-end{display:contents}
- body>header .project-output{gap:4px;justify-self:end}
- body>header .project-output :is(#save,#export),body>header #projects{height:44px;min-height:44px}
- body>header #save{width:44px;min-width:44px;padding:0;flex:none}
- body>header #export{padding-inline:10px;white-space:nowrap;width:auto;min-width:44px}
- body>header .history{gap:0;justify-self:start}
- body>header .history button{width:44px;min-width:44px;height:44px}
- body>header .views{min-width:0;justify-self:center;gap:0;padding:2px;max-width:100%}
- body>header .views .toggle-button{min-width:44px;height:44px;white-space:nowrap;padding-inline:8px;gap:4px}
- body>header .canvas-actions{gap:2px;justify-self:end}
- body>header .canvas-actions :is(.toggle-button,#full,#ratio){height:44px;min-height:44px}
- body>header #ratio{width:65px;margin-right:0;font-size:16px}
- body>header #focusMode,body>header #themeToggle{display:none}
- /* Legacy HeroUI icon sizing includes two-ID selectors. These scoped touch
-    overrides are deliberately stronger, without changing desktop controls. */
- body>header :is(#undo,#redo,#projects,#save,#transformMode,#full){width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important}
- body>header :is(#simple,#view,#graph){height:44px!important;min-height:44px!important;min-width:44px!important}
- main[data-mobile-shell] #playback :is(#jumpStart,#play,#jumpEnd){width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important}
- main[data-mobile-shell] .transport :is(#upload,#mark,#tempoToggle,#mute,#monitorMute){min-width:44px!important;min-height:44px!important}
- main[data-mobile-shell]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,.82fr) minmax(0,1.18fr) auto auto;gap:0;flex:1;min-width:0;min-height:0;width:100%;height:auto;overflow:hidden}
+ body>header :is(.history,#themeToggle){display:none}
+ body>header .project-output{gap:0}
+ body>header #name:focus{position:absolute;inset:0;width:100%;max-width:none;z-index:1;background:var(--phase-surface-raised);padding-inline:10px}
+ body>header .project-output :is(#save,#mobileMore){
+  width:44px;min-width:44px;height:44px;padding:0;
+  background:transparent;border:none;box-shadow:none;color:var(--phase-text-muted)
+ }
+ body>header #save span{display:none}
+ body>header #mobileMore svg,body>header #save svg{width:20px;height:20px}
+ body>header .project-output #export{
+  height:44px;min-width:44px;padding-inline:12px;gap:6px;border-radius:22px;
+  font-size:14px;font-weight:650;letter-spacing:-.15px;margin-left:4px
+ }
+ body>header #export svg{display:block;width:16px;height:16px}
+ main[data-mobile-shell] #playback :is(#jumpStart,#play,#jumpEnd){width:44px;min-width:44px;height:44px;min-height:44px}
+ main[data-mobile-shell] .transport :is(#upload,#mark,#tempoToggle,#mute,#monitorMute){min-width:44px;min-height:44px}
+ main[data-mobile-shell]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto auto;gap:0;flex:1;min-width:0;min-height:0;width:100%;height:auto;overflow:hidden}
  main[data-mobile-shell] article{grid-row:1;grid-column:1;order:0;min-height:0;min-width:0;grid-template-rows:minmax(0,1fr)}
  main[data-mobile-shell] #stage{min-height:0;min-width:0;width:100%;height:100%}
  main[data-mobile-shell] :is(.left,.right){grid-row:2;grid-column:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;border:0;border-top:1px solid var(--border,var(--line));scrollbar-width:thin;padding-inline:var(--phase-safe-left) var(--phase-safe-right);scroll-padding-top:12px;scroll-padding-bottom:16px}
- main[data-mobile-shell] .left .stack,main[data-mobile-shell] #controls{padding-bottom:8px}
+ main[data-mobile-shell] #stage{background:radial-gradient(ellipse at center,#252022,transparent 78%),#0b0b0d}
+ main[data-mobile-shell] #art{border-radius:8px;box-shadow:0 0 0 1px #ffffff10,0 6px 24px #0005}
+ main[data-mobile-shell] :is(.left,.right){border-radius:20px 20px 0 0;border-top:none}
+ main[data-mobile-shell] .stack,main[data-mobile-shell] .library{padding:10px 12px;border:0}
+ main[data-mobile-shell] aside h2{margin-bottom:6px;letter-spacing:-.4px}
+ main[data-mobile-shell] .stack h2,main[data-mobile-shell] .library h2{padding-left:6px}
+ main[data-mobile-shell] :is(.stack,.library) h2>svg{display:none}
+ main[data-mobile-shell] :is(#add,#new){border:0;background:transparent;color:var(--phase-accent);font-weight:600;font-size:14px}
+ main[data-mobile-shell] .layer{min-height:48px;padding:1px 3px 1px 10px;margin:2px 0;border-radius:12px;gap:4px;font-size:15px}
+ main[data-mobile-shell] .layer i{width:32px;height:32px;background:var(--phase-surface-raised);border-radius:9px}
+ main[data-mobile-shell] .layer.selected{background:var(--phase-selected);border-color:transparent;color:var(--phase-text)}
+ main[data-mobile-shell] .layer button{background:transparent;border:none;color:var(--phase-text-muted)}
+ main[data-mobile-shell] .layer button svg{width:18px;height:18px}
+ main[data-mobile-shell] .layer.selected button{color:var(--phase-accent)}
+ main[data-mobile-shell] #controls{padding-bottom:8px}
  main[data-mobile-shell] #templates{grid-template-columns:repeat(3,minmax(0,1fr));max-height:none;overflow:visible}
  main[data-mobile-shell] .deck{grid-row:3;grid-column:1;order:0;min-width:0;min-height:0;width:100%;max-width:100%;padding-inline:var(--phase-safe-left) var(--phase-safe-right);overflow:visible}
  main[data-mobile-shell] .deck .tracks{display:none}
+ /* The preview uses the same seekable waveform as the timeline. */
+ main[data-mobile-shell] .deck{border-top:1px solid var(--phase-border)}
+ main[data-mobile-shell] .transport{
+  display:grid;grid-template-columns:1fr auto 1fr;
+  grid-template-areas:"stamp player expand";padding:6px 12px;gap:0
+ }
+ main[data-mobile-shell] :is(.track-tools,.player-tools){display:contents}
+ main[data-mobile-shell] #playback{grid-area:player;gap:6px}
+ main[data-mobile-shell] #playback button svg{width:21px;height:21px}
+ main[data-mobile-shell] #playback button:not(#play) svg{fill:currentColor;width:16px;height:16px}
+ main[data-mobile-shell] #playback #play{background:var(--phase-text);color:var(--phase-canvas)}
+ main[data-mobile-shell] #mobileExpand{display:block;grid-area:expand;justify-self:end}
+ #mobileExpand button{width:44px;height:44px;padding:0;color:var(--phase-text)}
+ #mobileExpand button svg{width:19px;height:19px}
+ main[data-mobile-shell] time{grid-area:stamp;max-width:none;white-space:nowrap;font-size:12px;color:var(--phase-text-muted);font-variant-numeric:tabular-nums}
+ main[data-mobile-shell]:not([data-panel=timeline]) :is(.sound-tools,#mark,#markers){display:none}
+ main[data-mobile-shell]:not([data-panel=canvas],[data-panel=timeline]) #importTrack{display:none}
+ main[data-mobile-shell][data-panel=canvas] .deck:has(#tips:not([hidden])) .tracks{display:none}
+ main[data-mobile-shell][data-panel=canvas] .deck{display:flex;flex-direction:column;border-top:none}
+ main[data-mobile-shell][data-panel=canvas] .transport{
+  grid-template-areas:"upload player expand";padding:0 16px 10px
+ }
+ main[data-mobile-shell][data-panel=canvas] #importTrack{grid-area:upload;justify-self:start}
+ main[data-mobile-shell] #upload{width:44px;padding:0;background:none;border:0}
+ main[data-mobile-shell] #upload span{display:none}
+ main[data-mobile-shell] #upload svg{color:var(--phase-text);width:20px;height:20px}
+ main[data-mobile-shell][data-panel=canvas] time{display:none}
+ main[data-mobile-shell][data-panel=canvas] .tracks{
+  order:-1;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:12px;padding:8px 18px 4px;background:transparent;border:none
+ }
+ main[data-mobile-shell][data-panel=canvas] .tracks :is(.keyTitle,#laneKeys,#ruler,.trackTitle){display:none}
+ main[data-mobile-shell][data-panel=canvas] #wave{height:48px;background:transparent}
+ main[data-mobile-shell][data-panel=canvas] #cursor{inset-block:6px;background:var(--phase-accent);width:3px;border-radius:4px}
+ main[data-mobile-shell][data-panel=canvas] #cursor::before{display:none}
+ main[data-mobile-shell][data-panel=canvas] .seek-time{display:block;font:12px ui-monospace,monospace;color:var(--phase-text-muted)}
+ main[data-mobile-shell][data-panel=timeline] .transport{
+  grid-template-columns:minmax(44px,1fr) auto minmax(44px,1fr);
+  grid-template-areas:"stamp player expand" "upload audio marker";
+  row-gap:6px
+ }
+ main[data-mobile-shell][data-panel=timeline] #importTrack{grid-area:upload;justify-self:start}
+ main[data-mobile-shell] .sound-tools{grid-area:audio;justify-self:center;gap:4px}
+ main[data-mobile-shell] .sound-tools :is(#audioActions,.monitor){gap:2px}
+ main[data-mobile-shell] .sound-tools .volume{width:clamp(44px,calc(100vw - 308px),96px)}
+ main[data-mobile-shell] #tempoToggle{padding-inline:4px;font-size:13px;gap:2px;background:var(--phase-surface-raised)}
+ main[data-mobile-shell] #mark{grid-area:marker;justify-self:end}
  main[data-mobile-shell] #markers{max-height:54px;overflow:auto;scrollbar-width:thin}
  main[data-mobile-shell][data-panel=canvas] article,main[data-mobile-shell].focused article{grid-row:1/3}
  main[data-mobile-shell][data-panel=canvas] :is(.left,.right),main[data-mobile-shell][data-panel=timeline] :is(.left,.right),main[data-mobile-shell].focused :is(.left,.right){display:none}
  main[data-mobile-shell][data-panel=canvas] .deck .tracks,main[data-mobile-shell][data-panel=timeline] .deck .tracks{display:grid}
- main[data-mobile-shell][data-panel=timeline]:not([data-mobile-keyboard]){grid-template-rows:clamp(96px,calc(89dvh - 460px),36%) minmax(0,1fr) 0 auto}
+ main[data-mobile-shell][data-panel=timeline]:not([data-mobile-keyboard]){grid-template-rows:clamp(96px,calc(89dvh - 424px),42%) minmax(0,1fr) 0 auto}
  main[data-mobile-shell][data-panel=timeline] .deck{grid-row:2/4;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
  main[data-mobile-shell][data-panel=timeline] .tracks{flex:1;grid-auto-rows:minmax(44px,auto);align-content:start}
+ main[data-mobile-shell][data-panel=timeline] :is(.keyTitle,.trackTitle){background:var(--phase-surface)}
+ main[data-mobile-shell] #cursor{background:var(--phase-accent)}
+ main[data-mobile-shell] #cursor::before{background:var(--phase-accent)}
+ main[data-mobile-shell] #wave{background:var(--phase-timeline)}
+ main[data-mobile-shell] #laneKeys{background:linear-gradient(var(--phase-border-strong),var(--phase-border-strong)) center/100% 1px no-repeat,repeating-linear-gradient(90deg,var(--phase-border) 0 1px,transparent 1px 32px)}
  main[data-mobile-shell][data-panel=timeline] #wave{height:clamp(58px,11dvh,120px)}
- main[data-mobile-shell] #mobileTools{display:block;position:relative;grid-row:4;grid-column:1;top:auto;z-index:5;min-width:0;background:var(--surface,var(--background));border-top:1px solid var(--border,var(--line));padding:5px max(6px,var(--phase-safe-right)) calc(5px + var(--phase-safe-bottom)) max(6px,var(--phase-safe-left));box-shadow:0 -4px 16px #0002}
- #mobileTools nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch;gap:3px;min-width:0}
- #mobileTools nav .phase-mobile-tabs{grid-column:span 5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;width:100%;min-width:0}
- #mobileTools nav button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;width:100%;min-height:48px;height:auto;padding:5px 2px;border-radius:10px;color:var(--muted-foreground,var(--muted));font-size:10px;font-weight:600;line-height:1.15;white-space:nowrap;overflow:hidden;letter-spacing:-.12px}
- #mobileTools nav button svg{width:20px;height:20px;flex:none;stroke-width:1.85}
- #mobileTools nav button[aria-pressed=true]{color:var(--primary-foreground,var(--foreground));background:var(--primary,var(--surface-tertiary));box-shadow:none}
- #mobileTools nav button[data-mobile-panel=canvas][aria-pressed=true]{color:var(--primary-foreground,var(--foreground))}
+ main[data-mobile-shell] #mobileTools{display:block;position:relative;grid-row:4;grid-column:1;top:auto;z-index:5;min-width:0;background:var(--surface,var(--background));border-top:1px solid var(--border,var(--line));padding:5px max(6px,var(--phase-safe-right)) calc(5px + var(--phase-safe-bottom)) max(6px,var(--phase-safe-left));box-shadow:none}
+ #mobileTools nav .phase-mobile-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;width:100%}
+ #mobileTools nav button{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  gap:5px;min-width:0;width:100%;min-height:54px;height:auto;padding:5px 0;
+  border-radius:12px;color:var(--phase-text-muted);
+  font-size:clamp(11px,3vw,13px);font-weight:500;line-height:1.15;letter-spacing:-.15px
+ }
+ #mobileTools nav button svg{width:22px;height:22px;flex:none;stroke-width:1.8}
+ #mobileTools nav button[aria-pressed=true]{color:var(--phase-accent);background:transparent;box-shadow:none;font-weight:650}
+ #mobileTools nav button[aria-pressed=true] svg{stroke-width:2.2}
+ .phase-mobile-command-panel .mode-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--phase-surface-raised);padding:3px;border-radius:14px}
+ .phase-mobile-command-panel .mode-options button{justify-content:center;gap:5px;padding:0;font-size:14px;width:100%;height:44px;border-radius:10px}
+ .phase-mobile-command-panel .mode-options [aria-pressed=true]{background:var(--phase-surface);color:var(--phase-accent)}
+ .canvas-ratio{display:flex;justify-content:space-between;align-items:center;padding:4px 12px;font-size:15px}
+ .canvas-ratio #ratio{height:44px;width:126px;margin:0}
  #mobileTools nav button:focus-visible{outline-offset:-2px}
  main[data-mobile-keyboard=true] #mobileTools{display:none}
  main[data-mobile-keyboard=true]{grid-template-rows:minmax(0,.42fr) minmax(0,1.58fr) auto 0}
@@ -79,53 +161,39 @@
  body dialog{max-height:calc(var(--phase-mobile-height,100dvh) - 28px);max-width:calc(100vw - 20px);overflow:auto;overscroll-behavior:contain}
 }
 @media(max-width:600px){
- body>header{grid-template-columns:max-content minmax(0,1fr) max-content;grid-template-rows:auto auto;grid-template-areas:"project project output" "view canvas canvas";gap:3px 6px;padding-inline:max(6px,var(--phase-safe-left)) max(6px,var(--phase-safe-right))}
- body>header .history{display:none}
- body>header .views{justify-self:start}
- body>header .views svg{display:inline-block}
- body>header .views #view,body>header .views #graph{font-size:0;gap:0;width:44px;min-width:44px;padding:0}
- body>header .views #simple{font-size:12px;padding-inline:6px;min-width:44px}
- body>header .views #view svg,body>header .views #graph svg{width:18px;height:18px}
- body>header .canvas-actions :is(#transformMode,#full){width:44px;min-width:44px;padding:0}
- body>header #ratio{width:62px;padding-inline:4px;font-size:16px}
- body>header .brand{padding-right:7px;margin-right:0;flex:none}
- body>header #projects{width:44px;min-width:44px;padding-inline:0;flex:none}
  main[data-mobile-shell] #templates{grid-template-columns:repeat(2,minmax(0,1fr))}
  main[data-mobile-shell] .trackTitle,main[data-mobile-shell] .keyTitle{min-width:0}
- main[data-mobile-shell] .transport{padding:5px 8px;row-gap:4px}
 }
-@media(max-width:435px){
- #mobileTools nav button{font-size:clamp(10px,3vw,12px);letter-spacing:-.15px}
- #mobileTools .mobile-label-long{display:none}
- #mobileTools .mobile-label-short{display:inline}
+@media(max-width:374px){
+ body>header .project-output #export{padding:0;width:44px;min-width:44px}
+ body>header #export span{display:none}
+ body>header #export svg{width:19px;height:19px}
+ main[data-mobile-shell] time{font-size:10px;letter-spacing:-.4px}
+ main[data-mobile-shell] #playback{gap:0}
+ main[data-mobile-shell][data-panel=timeline] .transport{padding-inline:2px}
 }
 @media(max-width:950px) and (max-height:500px){
  main[data-mobile-shell]{grid-template-rows:minmax(0,.7fr) minmax(0,1.3fr) auto auto}
  main[data-mobile-shell][data-panel=canvas] .deck .tracks{display:none}
+ main[data-mobile-shell] #tips p{display:none}
+ main[data-mobile-shell][data-panel=canvas] .transport{padding-block:3px}
  #mobileTools nav button{min-height:44px;padding-block:2px}
  #mobileTools nav button svg{width:17px;height:17px}
 }
-
-@media(max-width:374px){
- body>header .project-id:has(#name:focus) .brand{display:none}
- body>header #export{width:44px;padding:0}
- body>header #export svg{display:block}
- body>header #export span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
-}
 @media(min-width:540px) and (max-width:950px) and (max-height:500px){
- /* In landscape the preview and inspector can both use the full row. */
- body>header{grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-rows:auto;grid-template-areas:"project view canvas output"}
- body>header .history{display:none}
- body>header .views .toggle-button{padding-inline:6px}
- body>header #export{width:44px;padding:0}
- body>header #export span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ main[data-mobile-shell][data-panel=timeline]:not([data-mobile-keyboard]){
+  grid-template-columns:minmax(0,1fr) minmax(320px,58%);grid-template-rows:minmax(0,1fr) 0 0 auto
+ }
+ main[data-mobile-shell][data-panel=timeline]:not([data-mobile-keyboard]) .deck{
+  grid-row:1;grid-column:2;padding-left:0;border-top:0;border-left:1px solid var(--phase-border)
+ }
+ main[data-mobile-shell][data-panel=timeline] .transport{padding-inline:2px;row-gap:0}
+ main[data-mobile-shell][data-panel=timeline] time{font-size:10px}
+ main[data-mobile-shell][data-panel=timeline] #playback{gap:0}
+ main[data-mobile-shell] .sound-tools .volume{width:clamp(44px,calc(58vw - 308px),96px)}
  main[data-mobile-shell]:not([data-mobile-keyboard]):not(.focused):is([data-panel=layers],[data-panel=settings],[data-panel=library]){
   grid-template-columns:minmax(0,1fr) minmax(300px,52%);grid-template-rows:minmax(0,1fr) 0 auto auto
  }
  main[data-mobile-shell]:not([data-mobile-keyboard]) :is(.left,.right){grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--border);padding-left:0}
- main[data-mobile-shell] :is(#mobileTools,.deck){grid-column:1/-1}
-}
-@media(min-width:540px) and (max-width:740px) and (max-height:500px){
- body>header .brand{display:none}
- body>header .views :is(#view,#graph){font-size:0;gap:0;width:44px;padding:0}
+ main[data-mobile-shell] #mobileTools,main[data-mobile-shell]:not([data-panel=timeline]) .deck{grid-column:1/-1}
 }
