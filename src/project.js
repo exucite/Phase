@@ -1,4 +1,5 @@
 import {properties,easing} from './animation.js'
+import {validateGraph} from './node-graph.js'
 export const version=2
 export const bands=['Выкл.','Бас','Громкость','Верхи','Суббас','Низкая середина','Середина','Верхняя середина','Присутствие']
 export const targets={power:'Силой',angle:'Углом',scale:'Масштабом',opacity:'Яркостью'}
@@ -36,6 +37,7 @@ export function migrate(input){
   }
  }
  for(const l of p.layers)if(l.mask&&!canMask(p,l,l.mask))throw Error('Ошибка маски')
+ validateGraph(p)
  return p
 }
 export function canMask(p,l,id){
@@ -52,9 +54,14 @@ export function move(p,from,to){
  const owner=p.layers.find(l=>l.fx.some(f=>f.id===from))
  const dest=p.layers.find(l=>l.id===to||l.fx.some(f=>f.id===to))
  if(!owner||!dest||from===to)return false
+ const oldOwner=owner.fx.slice(),oldDest=dest.fx.slice()
  const [fx]=owner.fx.splice(owner.fx.findIndex(f=>f.id===from),1)
  dest.fx.splice(dest.id===to?0:dest.fx.findIndex(f=>f.id===to)+1,0,fx)
- return true
+ try{validateGraph(p);return true}catch{
+  owner.fx.splice(0,owner.fx.length,...oldOwner)
+  if(owner!==dest)dest.fx.splice(0,dest.fx.length,...oldDest)
+  return false
+ }
 }
 export function history(limit=50){
  let past=[],future=[],last

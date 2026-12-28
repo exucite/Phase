@@ -1,12 +1,97 @@
-import {renderer,generators} from '../engine.js'
+import {renderer,generators,effects} from '../engine.js'
 import {bands,targets,canMask,move} from './project.js'
+import {nodeIndex,imageInput,imageOutput,connectImage,disconnectImage,connectOutput,disconnectOutput,createGroup,removeGroup} from './node-graph.js'
 
-const colors={image:'#77d9ff',audio:'#ff9850',number:'#81dc9d'}
-export function graph(root,p,selected,change,select,notify,time,levels,spectrum){
+const colors={image:'#77d9ff',audio:'#ff9850',number:'#81dc9d',mask:'#d4a9ff'}
+export function graph(root,p,selected,change,select,notify,time,levels,spectrum,options={}){
  const previews=[],renderers=[]
  const scroll=[root.scrollLeft,root.scrollTop]
  root.onscroll=null
  root.replaceChildren()
+ root.tabIndex=0
+ const nodes=nodeIndex(p)
+ const chosen=new Set((root.graphSelection||[]).filter(id=>nodes.has(id)))
+ const groups=p.groups||[]
+ const explicit=p.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom))
+ const dag=root.dataset.graphMode==='dag'||explicit
+ const unitNodes=new Map(),outputPorts=new Map(),groupBoxes=[]
+ const toolbar=document.createElement('div')
+ toolbar.className='graph-tools'
+ root.append(toolbar)
+ const mode=button(toolbar,dag?'Свободный граф':'Цепочки',()=>{
+  if(dag&&explicit){notify('Свободные связи сохраняются. Сбросьте их перед переходом к цепочкам.');return}
+  root.dataset.graphMode=dag?'legacy':'dag'
+  change()
+ })
+ mode.id='graphMode'
+ mode.setAttribute('aria-pressed',String(dag))
+ mode.title='Переключить свободные связи и линейные цепочки'
+ const add=button(toolbar,'+ Узел',()=>{picker.hidden=!picker.hidden;if(!picker.hidden)search.focus()})
+ add.id='graphAdd'
+ const multi=button(toolbar,'Выбор',()=>{
+  root.dataset.multiSelect=root.dataset.multiSelect==='1'?'0':'1'
+  multi.setAttribute('aria-pressed',String(root.dataset.multiSelect==='1'))
+ })
+ multi.id='graphSelect'
+ multi.setAttribute('aria-pressed',String(root.dataset.multiSelect==='1'))
+ const group=button(toolbar,'Группа',()=>{
+  if(chosen.size<2)return notify('Выберите два или больше узлов')
+  const result=createGroup(p,groupName.value.trim()||'Группа',Array.from(chosen))
+  if(!result)return notify('Выберите узлы вне существующих групп')
+  chosen.clear();root.graphSelection=[];change()
+ })
+ group.id='graphGroup'
+ const groupName=document.createElement('input')
+ groupName.placeholder='Имя группы';groupName.maxLength=80;groupName.setAttribute('aria-label','Имя группы')
+ toolbar.append(groupName)
+ const groupList=document.createElement('select')
+ groupList.id='graphGroups'
+ groupList.setAttribute('aria-label','Группы')
+ groupList.add(new Option('Группы',''))
+ for(const g of groups)groupList.add(new Option(g.name,g.id))
+ toolbar.append(groupList)
+ groupList.onchange=()=>{
+  chosen.clear()
+  const g=groups.find(g=>g.id===groupList.value)
+  if(g)for(const id of g.nodes)chosen.add(id)
+  selection();minimap()
+ }
+ button(toolbar,'Разгруппировать',()=>{
+  if(!groupList.value||!removeGroup(p,groupList.value))return notify('Выберите группу')
+  chosen.clear();root.graphSelection=[];change()
+ }).id='graphUngroup'
+ if(options.duplicateGroup)button(toolbar,'Копия группы',()=>{
+  if(!groupList.value)return notify('Выберите группу')
+  options.duplicateGroup(groupList.value)
+ }).id='graphCopyGroup'
+ if(options.saveGroup)button(toolbar,'Сохранить группу',()=>{
+  if(!groupList.value)return notify('Выберите группу')
+  options.saveGroup(groupList.value)
+ }).id='graphSaveGroup'
+ if(options.insertGroup)button(toolbar,'Вставить группу',()=>options.insertGroup()).id='graphInsertGroup'
+ const picker=document.createElement('div')
+ picker.className='graph-picker';picker.hidden=true
+ const search=document.createElement('input')
+ search.type='search';search.placeholder='Поиск генераторов и эффектов';search.setAttribute('aria-label','Поиск узла')
+ picker.append(search)
+ const results=document.createElement('div')
+ picker.append(results);root.append(picker)
+ function filter(){
+  results.replaceChildren()
+  const query=search.value.toLocaleLowerCase().trim()
+  const list=[...Object.entries(generators).map(([id,name])=>[id,name,'Генератор',options.addLayer]),...effects.map(name=>[name,name,'Эффект',options.addEffect])]
+  for(const [id,name,type,callback] of list.filter(x=>x[3]&&x[1].toLocaleLowerCase().includes(query))){
+   const b=button(results,type+' · '+name,()=>{picker.hidden=true;callback(id)})
+   b.dataset.kind=id
+  }
+  if(!results.children.length)results.textContent='Ничего не найдено'
+ }
+ search.oninput=filter
+ search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}}
+ filter()
+ const mini=document.createElement('canvas')
+ mini.className='graph-minimap';mini.width=140;mini.height=70;mini.title='Навигация по графу';mini.setAttribute('aria-label','Мини-карта графа')
+ toolbar.append(mini)
  const board=document.createElement('div')
  board.className='board'
  root.append(board)
@@ -20,6 +105,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
   board.style.zoom=zoom
   document.querySelector('#zoomValue').textContent=Math.round(zoom*100)+'%'
   wires()
+  minimap()
   if(root.onscroll)root.onscroll()
  }
  document.querySelector('#smaller').onclick=()=>scale(zoom/1.2)
@@ -51,15 +137,53 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
  function button(el,text,fn){
   const b=document.createElement('button')
   b.textContent=text
+  b.type='button'
   b.onclick=fn
   el.append(b)
   return b
  }
- function node(o,key,x,y,title,i){
+ function selection(){
+  root.graphSelection=[...chosen]
+  for(const [id,el] of unitNodes)el.classList.toggle('graph-chosen',chosen.has(id))
+ }
+ function minimap(){
+  const c=mini.getContext('2d')
+  if(!c)return
+  const w=Math.max(board.offsetWidth,1),h=Math.max(board.offsetHeight,1)
+  c.clearRect(0,0,140,70);c.fillStyle='#15161b';c.fillRect(0,0,140,70)
+  for(const el of board.querySelectorAll('.unit')){
+   c.fillStyle=el.classList.contains('graph-chosen')?'#ffd18e':'#68718b'
+   c.fillRect(el.offsetLeft/w*140,el.offsetTop/h*70,Math.max(3,el.offsetWidth/w*140),Math.max(2,el.offsetHeight/h*70))
+  }
+  c.strokeStyle='#b9cdfc'
+  c.strokeRect(root.scrollLeft/(w*zoom)*140,root.scrollTop/(h*zoom)*70,Math.min(140,root.clientWidth/(w*zoom)*140),Math.min(70,root.clientHeight/(h*zoom)*70))
+ }
+ mini.onclick=e=>{
+  const r=mini.getBoundingClientRect()
+  root.scrollTo((e.clientX-r.left)/r.width*board.offsetWidth*zoom-root.clientWidth/2,(e.clientY-r.top)/r.height*board.offsetHeight*zoom-root.clientHeight/2)
+ }
+ function updateGroups(){
+  for(const [box,g] of groupBoxes){
+   const els=g.nodes.map(id=>unitNodes.get(id)).filter(Boolean)
+   if(!els.length){box.hidden=true;continue}
+   const x=Math.min(...els.map(el=>el.offsetLeft)),y=Math.min(...els.map(el=>el.offsetTop))
+   const r=Math.max(...els.map(el=>el.offsetLeft+el.offsetWidth)),b=Math.max(...els.map(el=>el.offsetTop+el.offsetHeight))
+   Object.assign(box.style,{left:(x-9)+'px',top:(y-18)+'px',width:(r-x+18)+'px',height:(b-y+27)+'px'})
+  }
+ }
+ function node(o,key,x,y,title,i,id=null){
   const el=document.createElement('div')
   el.className='unit'+(i===selected?' focus':'')
   board.append(el)
-  const head=button(el,title,()=>{if(!moved)select(i)})
+  if(id){unitNodes.set(id,el);el.dataset.nodeId=id}
+  const head=button(el,title,e=>{
+   if(moved)return
+   if(id&&(e.shiftKey||e.ctrlKey||e.metaKey||root.dataset.multiSelect==='1')){
+    if(chosen.has(id))chosen.delete(id);else chosen.add(id)
+    selection();minimap();return
+   }
+   select(i);root.focus({preventScroll:true})
+  })
   head.title='Перетащите для перемещения. Нажмите для выбора слоя'
   let moved=false
   function place([a,b]){
@@ -80,33 +204,41 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
     moved=true
     o[key]=[x0+dx/zoom,y0+dy/zoom].map(n=>Math.max(0,Math.min(20000,n)))
     place(o[key])
-    wires()
+    wires();updateGroups();minimap()
    }
   }
   return el
  }
  function out(el,type,data){
-  const b=button(el,'Выход ●',()=>{
+  const b=button(el,type==='mask'?'Маска ●':'Выход ●',()=>{
    const same=pending?.b===b
    pending?.b.classList.remove('armed')
    pending=same?null:{type,b,...data}
    b.classList.toggle('armed',!same)
   })
   b.className='out'
+  b.dataset.portType=type
+  if(type==='mask')b.setAttribute('aria-label','Выход маски слоя')
   b.style.color=colors[type]
   return b
  }
- function input(el,type,label,apply,source){
+ function input(el,type,label,apply,source,reset){
   const b=button(el,'● '+label,()=>{
    if(!pending||pending.type!==type)return notify('Сначала выберите выход того же цвета')
    if(!apply(pending))return notify('Связь невозможна. Проверьте источник и порядок узлов')
    change()
   })
   b.style.color=colors[type]
+  if(reset){
+   const clear=()=>{if(reset())change();else notify('Не удалось сбросить соединение: проверьте циклы')}
+   b.oncontextmenu=e=>{e.preventDefault();clear()}
+   const r=button(el,'×',clear)
+   r.className='graph-reset';r.title='Вернуть связь по умолчанию';r.setAttribute('aria-label','Сбросить '+label)
+  }
   if(source)links.push([source,b,type])
   return b
  }
- function preview(el,l,fx){
+ function preview(el,l,fx,nodeId,layerOutput){
   const canvas=document.createElement('canvas')
   canvas.width=128;canvas.height=70
   const draw=renderer(canvas)
@@ -115,11 +247,15 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
   previews.push((t,bands)=>{
    const bounds=el.getBoundingClientRect(),clip=root.getBoundingClientRect()
    if(bounds.bottom<clip.top||bounds.top>clip.bottom||bounds.right<clip.left||bounds.left>clip.right)return
-   try{draw({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},t,bands,spectrum)}
+   try{
+    if(layerOutput&&draw.renderLayer)draw.renderLayer(p,layerOutput,t,bands,spectrum)
+    else if(nodeId&&draw.renderNode)draw.renderNode(p,nodeId,t,bands,spectrum)
+    else draw({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},t,bands,spectrum)
+   }
    catch{canvas.title='Нет WebGL'}
   })
  }
- const masks=[],maps=[],raw=new Map()
+ const masks=[],maps=[],raw=new Map(),inputs=[],ends=[]
  p.layers.forEach((l,i)=>{
   const y=22+i*248
   const audio=node(l,'audioPos',18,y,'Аудио',i)
@@ -139,26 +275,46 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
   range.onchange=()=>{l.response=+range.value;change()}
   number.append(range)
   const n=out(number,'number',{l})
-  const gen=node(l,'pos',218,y,generators[l.kind],i)
-  preview(gen,l,[])
+  const gen=node(l,'pos',218,y,generators[l.kind],i,l.id)
+  preview(gen,l,[],l.id)
   audioPorts.set(l.id,a)
   numberPorts.set(l.id,n)
   masks.push([gen,l])
   let last=out(gen,'image',{l,id:l.id})
-  raw.set(l.id,last)
+  raw.set(l.id,last);outputPorts.set(l.id,last)
   l.fx.forEach((f,j)=>{
-   const el=node(f,'pos',418+200*j,y,f.name,i)
-   preview(el,l,l.fx.slice(0,j+1))
-   input(el,'image','Вход',s=>move(p,f.id,s.id),last)
+   const el=node(f,'pos',418+200*j,y,f.name,i,f.id)
+   preview(el,l,l.fx.slice(0,j+1),f.id)
+   inputs.push([el,f])
    if(f.name==='Displacement Map')maps.push([el,f])
    button(el,f.off?'Включить':'Обход',()=>{f.off=!f.off;change()})
-   last=out(el,'image',{l,id:f.id})
+   last=out(el,'image',{l,id:f.id});outputPorts.set(f.id,last)
   })
   sources.set(l.id,last)
   const end=node(l,'endPos',418+200*l.fx.length,y,'Холст',i)
-  preview(end)
-  input(end,'image',l.hidden?'Скрыт':'Вход',s=>{if(s.l!==l||s.b!==last)return false;l.hidden=!l.hidden;return true},l.hidden?null:last)
+  preview(end,null,null,null,dag?l.id:null)
+  ends.push([end,l,last])
  })
+ for(const [el,f] of inputs)input(el,'image','Вход',s=>dag?connectImage(p,s.id,f.id):move(p,f.id,s.id),outputPorts.get(imageInput(p,f.id)),dag&&f.inputFrom?()=>disconnectImage(p,f.id):null)
+ for(const [end,l,last] of ends){
+  const source=outputPorts.get(imageOutput(p,l.id))
+  sources.set(l.id,source)
+  input(end,'image',l.hidden?'Скрыт':'Вход',s=>{
+   if(dag){if(!connectOutput(p,s.id,l.id))return false;l.hidden=false;return true}
+   if(s.l!==l||s.b!==last)return false
+   l.hidden=!l.hidden;return true
+  },l.hidden?null:source,dag&&l.outputFrom?()=>disconnectOutput(p,l.id):null)
+  if(dag){
+   // A mask consumes the composited layer, not the owner of its selected raw output.
+   sources.set(l.id,out(end,'mask',{l,id:l.id}))
+   button(end,l.hidden?'Показать':'Скрыть',()=>{l.hidden=!l.hidden;change()})
+  }
+ }
+ for(const g of groups){
+  const box=document.createElement('div')
+  box.className='graph-group';box.textContent=g.name;board.prepend(box);groupBoxes.push([box,g])
+ }
+ selection();updateGroups()
  for(const [el,l] of masks){
   const source=p.layers.find(x=>x.id===l.audioFrom)||l
   input(el,'audio',bands[source.band],s=>{
@@ -171,7 +327,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
    return true
   },numberPorts.get(l.numberFrom||l.id))
  }
- for(const [el,l] of masks)input(el,'image',l.mask?'Снять маску':'Маска',s=>{
+ for(const [el,l] of masks)input(el,dag?'mask':'image',l.mask?'Снять маску':'Маска',s=>{
   if(!canMask(p,l,s.l.id)||s.b!==sources.get(s.l.id))return false
   l.mask=l.mask===s.l.id?null:s.l.id
   return true
@@ -191,9 +347,19 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
   last=performance.now()
   for(const draw of previews)draw(t,values)
  }
- root.onscroll=()=>update(current,signal,true)
+ root.onscroll=()=>{minimap();update(current,signal,true)}
  update(time,levels,true)
 
+ root.onkeydown=e=>{
+  if(e.target.matches('input,textarea')||(e.target.matches('select')&&e.target!==groupList))return
+  if(e.ctrlKey||e.metaKey){
+   if(e.key.toLowerCase()==='c'&&options.saveGroup&&groupList.value){e.preventDefault();e.stopPropagation();options.saveGroup(groupList.value)}
+   if(e.key.toLowerCase()==='v'&&options.insertGroup){e.preventDefault();e.stopPropagation();options.insertGroup()}
+  }
+  if(e.key==='Escape'){pending?.b.classList.remove('armed');pending=null;picker.hidden=true;chosen.clear();selection();minimap()}
+  if(e.key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input,textarea,select'))document.querySelector('#fit').click()
+ }
+ board.oncontextmenu=e=>{if(e.target===board){e.preventDefault();picker.hidden=false;search.focus()}}
  board.onpointerdown=e=>{
   if(e.target!==board)return
   const x=root.scrollLeft,y=root.scrollTop
@@ -204,6 +370,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum)
  }
  update.dispose=()=>{
   root.onscroll=null
+  root.onkeydown=null
   for(const id of ['smaller','larger','fit','align'])document.getElementById(id).onclick=null
   for(const draw of renderers)draw.dispose()
   previews.length=renderers.length=0

@@ -2,6 +2,7 @@ import {surfaces} from './src/surfaces.js'
 import {evaluate} from './src/animation.js'
 import {draw} from './src/generators.js'
 import {effect} from './src/effects.js'
+import {hasGraphLinks,renderGraph} from './src/graph-renderer.js'
 export {generators,effects} from './src/registry.js'
 export {layer,templates} from './src/templates.js'
 export {release,prepare,compile,trimTextures,disposeResources,resourceStats} from './src/resources.js'
@@ -90,13 +91,20 @@ export function renderer(canvas){
   buffers.trim(used)
  }
  function render(...args){
-  try{frame(...args)}
+  try{if(hasGraphLinks(args[0]))renderGraph(target,buffers,...args)
+   else frame(...args)}
   catch(error){
    // A nested draw may have thrown between save() and restore().
    buffers.trim()
    throw error
   }
  }
+ function graphPreview(project,id,time,levels,spectrum,layer){
+  try{renderGraph(target,buffers,project,time,levels,spectrum,{id,layer})}
+  catch(error){buffers.trim();throw error}
+ }
+ render.renderNode=(p,id,t,levels,spectrum)=>graphPreview(p,id,t,levels,spectrum,false)
+ render.renderLayer=(p,id,t,levels,spectrum)=>graphPreview(p,id,t,levels,spectrum,true)
  render.dispose=()=>buffers.trim()
  return render
 }

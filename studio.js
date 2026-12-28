@@ -4,6 +4,8 @@ import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
 import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
 import {graph} from './src/graph.js'
+import {pruneGraph,cloneLayer} from './src/node-graph.js'
+import {captureGroup,instantiateGroup} from './src/group-presets.js'
 import {registry} from './src/registry.js'
 import {release,trimTextures,disposeResources} from './engine.js'
 import {templates,layer,generators,effects,renderer,prepare,compile} from './engine.js'
@@ -203,6 +205,7 @@ $('#estimate').onclick=()=>{
  commit()
 }
 function refresh(){
+ pruneGraph(project)
  renderLane()
  syncTempo()
  for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
@@ -252,7 +255,7 @@ function paintGraph(){
   $('#nodes').replaceChildren()
   return
  }
- updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum)
+ updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum,{addLayer:addGraphLayer,addEffect:addGraphEffect,duplicateGroup,saveGroup,insertGroup})
 }
 let expanded=false
 let parameter='scale',curve='Linear'
@@ -299,7 +302,7 @@ function controls(){
   try{compile($('#code').value);l.code=$('#code').value;release(project);commit();dirty=true;$('#errors').textContent='Готово'}
   catch(e){$('#errors').textContent=e.message}
  }
- $('#copy').onclick=()=>{project.layers.splice(++selected,0,{...structuredClone(l),id:uid(),pos:null,endPos:null,numberPos:null,audioPos:null,fx:l.fx.map(f=>({...f,id:uid(),pos:null}))});refresh()}
+ $('#copy').onclick=()=>{project.layers.splice(++selected,0,cloneLayer(project,l.id));refresh()}
  $('#remove').onclick=()=>{project.layers.splice(selected,1);for(const other of project.layers)for(const fx of other.fx)if(fx.mapFrom===l.id)delete fx.mapFrom;for(const other of project.layers)for(const key of ['mask','numberFrom','audioFrom'])if(other[key]===l.id)delete other[key];selected=Math.max(0,selected-1);refresh()}
  block.querySelectorAll('[data-key]').forEach(input=>{
   const key=input.dataset.key
@@ -368,7 +371,7 @@ function controls(){
   row.append(go,remove)
   keys.append(row)
  }
- $('#addFx').onclick=()=>choose('Эффект',Object.fromEntries(effects.map(x=>[x,x])),name=>{l.fx.push({id:uid(),name,value:45});refresh()})
+ $('#addFx').onclick=()=>choose('Эффект',Object.fromEntries(effects.map(x=>[x,x])),addGraphEffect)
  l.fx.forEach((f,i)=>{
   const item=document.createElement('div')
   item.innerHTML='<div class="row"><span>'+f.name+'</span><button title="Включить или выключить">'+(f.off?'○':'◉')+'</button><button title="Раньше">↑</button><button title="Убрать">×</button></div><label><input aria-label="'+f.name+'" type="range" value="'+f.value+'"></label>'
@@ -405,10 +408,17 @@ async function add(l){
   refresh()
  }catch(e){message(e.message)}
 }
-$('#add').onclick=()=>choose('Добавить слой',generators,kind=>{
+function addGraphLayer(kind){
  if(kind==='image')$('#photo').click()
  else add(layer(kind))
-})
+}
+function addGraphEffect(name){
+ const l=current()
+ if(!l)return message('Сначала добавьте слой')
+ if(!effects.includes(name))return message('Неизвестный эффект')
+ l.fx.push({id:uid(),name,value:45});refresh()
+}
+$('#add').onclick=()=>choose('Добавить слой',generators,addGraphLayer)
 $('#photo').onchange=e=>{
  const reader=new FileReader()
  reader.onload=()=>add(layer('image','#ffffff',{src:reader.result}))
@@ -509,21 +519,64 @@ templates.forEach((p,i)=>{
 })
 
 const db=new Promise((resolve,reject)=>{
- const request=indexedDB.open('faza-studio',1)
- request.onupgradeneeded=()=>request.result.createObjectStore('projects')
+ const request=indexedDB.open('faza-studio',2)
+ request.onupgradeneeded=()=>{
+  for(const name of ['projects','groups'])if(!request.result.objectStoreNames.contains(name))request.result.createObjectStore(name)
+ }
  request.onsuccess=()=>resolve(request.result)
  request.onerror=()=>reject(request.error)
 })
 openProject(project,0)
 clearTimeout(autosave)
-async function store(method,...args){
+const store=(method,...args)=>storeIn('projects',method,...args)
+const groupStore=(method,...args)=>storeIn('groups',method,...args)
+async function storeIn(name,method,...args){
  const database=await db
  return new Promise((resolve,reject)=>{
-  const transaction=database.transaction('projects','readwrite')
-  const result=transaction.objectStore('projects')[method](...args)
+  const transaction=database.transaction(name,'readwrite')
+  const result=transaction.objectStore(name)[method](...args)
   transaction.oncomplete=()=>resolve(result.result)
   transaction.onabort=()=>reject(transaction.error)
  })
+}
+async function applyGroup(preset){
+ try{
+  const original=project,state=JSON.stringify(project)
+  const result=instantiateGroup(project,preset,current()?.id)
+  await prepare(result.project)
+  if(project!==original||JSON.stringify(project)!==state){release(project);return message('Проект изменился. Вставьте группу ещё раз.')}
+  project=result.project
+  selected=project.layers.findIndex(l=>l.id===result.layerId)
+  $('#nodes').dataset.graphMode='dag'
+  refresh()
+  message('Группа вставлена')
+ }catch(e){release(project);message(e.message||'Не удалось вставить группу')}
+}
+async function duplicateGroup(id){
+ try{await applyGroup(captureGroup(project,id))}catch(e){message(e.message)}
+}
+async function saveGroup(id){
+ try{
+  const preset=captureGroup(project,id)
+  let name=preset.name,index=2
+  while(await groupStore('count',name)){name=preset.name+' ('+index+')';index++}
+  await groupStore('put',preset,name)
+  message('Группа сохранена: '+name)
+ }catch(e){message(e.message||'Группы недоступны')}
+}
+async function insertGroup(){
+ modal('Сохранённые группы','<p>Цепочки применяются к выбранному слою. Сложные группы добавляются как слои с сохранёнными связями.</p>')
+ try{
+  const keys=await groupStore('getAllKeys')
+  if(!keys.length){$('#body').append('Нет сохранённых групп. Выделите узлы, создайте группу и сохраните её.');return}
+  for(const key of keys){
+   const preset=await groupStore('get',key)
+   const button=document.createElement('button')
+   button.type='button';button.textContent=key+' · '+(preset.kind==='effects'?'Цепочка эффектов':'Группа слоёв')
+   button.onclick=()=>{dialog.close();applyGroup(preset)}
+   $('#body').append(button)
+  }
+ }catch{message('Сохранённые группы недоступны')}
 }
 function save(){
  modal('Сохранить макет','<label>Название<input id="title" maxlength="60" value="'+escape(project.name)+'"></label><p>Слои, изображения и эффекты сохраняются без аудиофайла.</p><button type="button" class="hot" id="local">Сохранить на устройстве</button><button type="button" id="file">Скачать JSON</button>')
