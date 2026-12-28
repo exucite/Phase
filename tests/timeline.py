@@ -12,10 +12,23 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto("http://127.0.0.1:5173/")
     page.wait_for_selector("#play:enabled")
-    for width, height in [(390, 844), (1024, 768), (1366, 800)]:
+    for width, height in [(320, 720), (390, 844), (1024, 768), (1366, 800)]:
         page.set_viewport_size(dict(width=width, height=height))
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         assert page.evaluate("document.querySelector('.right').scrollWidth <= document.querySelector('.right').clientWidth")
+    page.fill("#name", "Проба")
+    page.press("#graph", "Enter")
+    page.wait_for_selector('#graph[aria-pressed="true"]')
+    assert page.is_visible("#nodes")
+    page.press("#view", "Space")
+    page.wait_for_selector('#view[aria-pressed="true"]')
+    assert not page.is_visible("#nodes")
+    page.press("#transformMode", "Space")
+    page.wait_for_selector("#transform")
+    page.press("#transformMode", "Space")
+    page.press("#save", "Enter")
+    assert page.input_value("#title") == "Проба"
+    page.click("#close")
     page.click("#wave")
     page.click("#insert")
     assert page.locator("#laneKeys button").count() == 1

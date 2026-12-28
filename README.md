@@ -54,3 +54,10 @@ npx vite preview
 
 Демотрек demo.wav создан с помощью Sound для этого проекта.
 
+## Интерфейс Studio
+
+Панели проекта, холста и воспроизведения используют React 19 и HeroUI 3. В `src/StudioTools.jsx` они получают состояние и обработчики из `studio.js`. Отрисовка холста и аудиодорожки остаётся в движке. Тема Studio задана в `studio.css` после импортов Tailwind CSS 4 и HeroUI. У Analog отдельная таблица стилей.
+
+Для Codex в этом проекте настроен сервер `heroui-react` в `.codex/config.toml`. Нужен Node.js 22 или новее. После перезапуска Codex проверьте подключение командой `/mcp`. Если сеть недоступна, документацию установленной версии после `npm ci` можно читать в `node_modules/@heroui/react/docs/llms.txt` и `node_modules/@heroui/react/docs/components/`.
+
+Проверка панелей, клавиатурного управления и таймлайна при запущенном Vite — `python tests/timeline.py`.

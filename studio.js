@@ -1,3 +1,4 @@
+import {mountTools} from './src/StudioTools.jsx'
 import {toolbar,layerIcons,inspectorIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
@@ -15,10 +16,17 @@ const draw=renderer(art)
 let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
 const edits=history()
 let autosave
+const updateTools=mountTools({
+ travel,save,projects,exportProject,graph:toggleGraph,ratio:changeRatio,transform:toggleTransform,
+ rename(name){project.name=name;updateTools({name})},
+ fullscreen:()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen(),
+ upload:()=>$('#music').click(),mute:toggleMute,play:togglePlay,
+ start:()=>sound.seek(0),
+ end(){sound.pause();sound.seek(sound.length)}
+})
 function commit(force=false){
  if(!edits.record(project)&&!force)return
- $('#undo').disabled=!edits.undo
- $('#redo').disabled=!edits.redo
+ updateTools({undo:edits.undo,redo:edits.redo})
  clearTimeout(autosave)
  autosave=setTimeout(()=>store('put',project,0).catch(()=>message('Автосохранение недоступно')),350)
 }
@@ -34,8 +42,6 @@ async function travel(forward){
   toggleGraph(show)
  }catch{release(project);edits.step(!forward);message('Не удалось восстановить историю')}
 }
-$('#undo').onclick=()=>travel(false)
-$('#redo').onclick=()=>travel(true)
 document.addEventListener('change',()=>commit())
 document.addEventListener('pointerup',()=>commit())
 document.addEventListener('keyup',()=>commit())
@@ -44,8 +50,8 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();travel(e.shiftKey||e.code==='KeyY')}
   if(e.code==='KeyK'){e.preventDefault();$('#add').click()}
-  if(e.code==='KeyS'){e.preventDefault();$('#save').click()}
- }else if(e.code==='Space'&&e.target===document.body){e.preventDefault();$('#play').click()}
+  if(e.code==='KeyS'){e.preventDefault();save()}
+ }else if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}
 })
 window.addEventListener('pagehide',event=>{
  if(event.persisted)return
@@ -98,15 +104,16 @@ function resize(){
  dirty=true
 }
 new ResizeObserver(resize).observe(stage)
-$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen()
 const ratios={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080],'4:5':[1080,1350]}
 function syncRatio(){
- $('#ratio').value=Object.keys(ratios).find(k=>ratios[k][0]===project.width&&ratios[k][1]===project.height)||'Свой размер'
+ const ratio=Object.keys(ratios).find(k=>ratios[k][0]===project.width&&ratios[k][1]===project.height)||'Свой размер'
+ updateTools({ratio})
 }
-$('#ratio').onchange=e=>{
+function changeRatio(e){
  const size=ratios[e.target.value]
  if(size){
   ;[project.width,project.height]=size
+  syncRatio()
   resize()
   return
  }
@@ -168,7 +175,7 @@ function refresh(){
  syncTempo()
  for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
  dirty=true
- $('#name').value=project.name
+ updateTools({name:project.name})
  $('#layers').replaceChildren()
  release(project)
  project.layers.forEach((l,i)=>{
@@ -363,17 +370,13 @@ $('#photo').onchange=e=>{
  reader.readAsDataURL(e.target.files[0])
  e.target.value=''
 }
-$('#name').oninput=e=>project.name=e.target.value
-$('#graph').onclick=()=>toggleGraph(true)
-$('#view').onclick=()=>toggleGraph(false)
 function toggleGraph(show){
  $('#tips').hidden=!show
  dirty=true
  $('#nodes').hidden=!show
  $('#timeline').hidden=show
  paintGraph()
- $('#view').classList.toggle('active',!show)
- $('#graph').classList.toggle('active',show)
+ updateTools({graph:show})
 }
 art.onpointerdown=e=>{
  const l=current()
@@ -397,9 +400,9 @@ function handles(){
  Object.assign(box.style,{width:size+'px',height:size+'px',left:art.offsetLeft+art.clientWidth*l.x/100+'px',top:art.offsetTop+art.clientHeight*l.y/100+'px',transform:'translate(-50%,-50%) rotate('+l.angle+'deg)'})
 }
 let transforming=false
-$('#transformMode').onclick=()=>{
- transforming=!transforming
- $('#transformMode').setAttribute('aria-pressed',transforming)
+function toggleTransform(value){
+ transforming=value
+ updateTools({transforming})
  toggleGraph(false)
  handles()
 }
@@ -472,25 +475,26 @@ async function store(method,...args){
   transaction.onabort=()=>reject(transaction.error)
  })
 }
-$('#save').onclick=()=>{
+function save(){
  modal('Сохранить макет','<label>Название<input id="title" maxlength="60" value="'+escape(project.name)+'"></label><p>Слои, изображения и эффекты сохраняются без аудиофайла.</p><button type="button" class="hot" id="local">Сохранить на устройстве</button><button type="button" id="file">Скачать JSON</button>')
  $('#local').onclick=async()=>{
   try{
    const name=$('#title').value.trim()||'Макет'
    if(await store('count',name)&&!confirm('Заменить сохранённый макет?'))return
    await store('put',{...project,name},name)
-   $('#name').value=project.name=name;commit()
+   project.name=name;updateTools({name});commit()
    dialog.close()
    message('Макет сохранён')
   }catch{alert('Не удалось сохранить. Скачайте JSON.')}
  }
  $('#file').onclick=()=>{
-  project.name=$('#name').value=$('#title').value||'Макет'
+  project.name=$('#title').value||'Макет'
+  updateTools({name:project.name})
   download(new Blob([JSON.stringify(project)],{type:'application/json'}),'json')
   dialog.close()
  }
 }
-$('#projects').onclick=async()=>{
+async function projects(){
  modal('Мои макеты','<button type="button" id="import">Импорт JSON</button>')
  $('#import').onclick=()=>$('#json').click()
  try{
@@ -529,44 +533,45 @@ const clock=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'
 let loading=0
 async function load(file){
  const request=++loading
- $('#mute').disabled=$('#play').disabled=true
- $('#export').disabled=true
+ updateTools({loading:true})
  $('#track').textContent='Загрузка…'
  try{
   if(!await sound.load(file))return
   syncTempo()
   $('#track').textContent=file?.name||'После света.wav'
-  $('#mute').textContent='Без музыки'
+  updateTools({silent:false})
  }catch{
   if(request!==loading)return
   $('#track').textContent='Ошибка загрузки'
   if(!sound.track())sound.setSilent(true)
  }finally{
   dirty=true
-  if(request===loading)$('#export').disabled=$('#mute').disabled=$('#play').disabled=false
+  if(request===loading)updateTools({loading:false,silent:sound.silent})
  }
 }
 load()
-$('#upload').onclick=()=>$('#music').click()
 $('#music').onchange=e=>{if(e.target.files[0])load(e.target.files[0]);e.target.value=''}
-$('#mute').onclick=()=>{
+function toggleMute(){
  if(sound.silent){
   if(!sound.hasAudio()){ $('#music').click(); return }
   sound.setSilent(false)
-  $('#mute').textContent='Без музыки'
+  updateTools({silent:false})
  }else{
   modal('Без музыки','<label>Длительность, с<input type="number" min=".1" step="any" id="duration" value="15" required></label><button type="button" class="hot" id="silent">Применить</button>')
   $('#silent').onclick=()=>{
    if(!$('form').reportValidity())return
    sound.setSilent(true,+$('#duration').value)
-   $('#mute').textContent='Вернуть звук'
+   updateTools({silent:true})
    dialog.close()
    dirty=true
   }
  }
  dirty=true
 }
-$('#play').onclick=()=>sound.playing()?sound.pause():sound.play()
+function togglePlay(){
+ if($('#play')?.disabled||(!sound.silent&&!sound.hasAudio()))return
+ sound.playing()?sound.pause():sound.play()
+}
 wave.onpointerdown=e=>{
  wave.setPointerCapture(e.pointerId)
  sound.seek(snapped(e.offsetX/wave.clientWidth*sound.length))
@@ -575,8 +580,6 @@ wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(snapped
 wave.onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')sound.seek(sound.position()+(e.key==='ArrowRight'?1:-1))
 }
-$('#jumpStart').onclick=()=>sound.seek(0)
-$('#jumpEnd').onclick=()=>{sound.pause();sound.seek(sound.length)}
 $('#insert').onclick=()=>$('#key')?.click()
 $('#lane').onchange=e=>{parameter=e.target.value;controls();renderLane()}
 function renderLane(){
@@ -612,11 +615,11 @@ for(const area of [$('#ruler'),$('#laneKeys')]){
   sound.seek(snapped((e.clientX-area.getBoundingClientRect().left)/area.clientWidth*sound.length))
  }
 }
-let previous=-1,previousLength
+let previous=-1,previousLength,wasPlaying
 
 function frame(){
  const t=sound.position()
- if(!job&&(dirty||previous!==t||$('#play').textContent!==(sound.playing()?'Ⅱ':'▶'))){
+ if(!job&&(dirty||previous!==t||wasPlaying!==sound.playing())){
   dirty=false
   previous=t
   try{draw(project,t,sound.spectrum(t),sound.spectrum)}
@@ -627,14 +630,16 @@ function frame(){
   $('#cursor').style.left=100*t/sound.length+'%'
   sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
-  $('#play').textContent=sound.playing()?'Ⅱ':'▶'
-  $('#play').setAttribute('aria-label',sound.playing()?'Пауза':'Воспроизвести')
+  if(wasPlaying!==sound.playing()){
+   wasPlaying=sound.playing()
+   updateTools({playing:wasPlaying})
+  }
  }
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 dialog.onclose=()=>job?.abort()
-$('#export').onclick=()=>{
+function exportProject(){
  if(job)return
  sound.pause()
  const sizes={original:'Холст · '+project.width+' × '+project.height}
