@@ -71,3 +71,69 @@ i{width:3vw}i:before{font-size:2vw}i:nth-child(-n+2){top:1%}i:nth-child(n+3){bot
 #output :disabled{cursor:default;opacity:.68}
 #format{font:15px/1.35 monospace}
 #output{max-height:94svh}
+
+/* The analog instrument keeps its physical finish, but on phones it becomes
+   a single-column instrument, not a scaled desktop console. */
+:root {
+  --touch-size:44px;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+}
+.return-short{display:none}
+:focus-visible {outline:3px solid #b14c08;outline-offset:3px}
+#colors {max-width:calc(100% - 24px);max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);overflow:auto}
+dialog {max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 20px);overflow:auto}
+dialog form {min-width:0}
+form button,form input,form select {min-height:var(--touch-size)}
+form input[type=range]{padding-inline:0}
+@media (max-width:760px) {
+  body {min-height:100dvh;display:block;padding:calc(12px + var(--safe-top)) max(12px,var(--safe-right)) calc(12px + var(--safe-bottom)) max(12px,var(--safe-left));}
+  main {width:100%;margin:0 auto;max-width:540px;aspect-ratio:auto;gap:14px;display:grid;grid-template-columns:minmax(0,1fr);padding:12px;border-radius:20px;container-type:normal;box-shadow:inset 0 2px 3px #fff,inset 0 -3px 4px #655b51,0 6px #544c44,0 14px 32px #0008;}
+  main:after{opacity:.12;background:none}
+  main>i{display:none}
+  .screen {height:min(53dvh,142vw);max-height:none;aspect-ratio:auto;border-radius:12px;padding:6px;container-type:normal;}
+  #art {inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain;border-radius:8px;}
+  #edit{right:12px;top:12px;min-width:44px;min-height:44px;font:22px Arial;border-radius:8px}
+  .panel {height:auto;display:contents;container-type:normal}
+  .panel>*{zoom:1;min-width:0}
+  header{order:-2;padding:2px 4px 8px;gap:8px;align-items:center;}
+  header>div{display:flex;align-items:center;gap:12px;flex-wrap:nowrap;min-width:0;}
+  .return-long{display:none}
+  .return-short{display:inline}
+  header small a{white-space:nowrap;}
+  header strong{font:bold italic 33px/.95 Arial;letter-spacing:-2px;transform:scaleX(1.05);-webkit-text-stroke:.7px;}
+  header strong a,header small a{display:inline-flex;align-items:center;min-height:44px}
+  header small{font:600 11px/1.3 Arial;letter-spacing:0;text-transform:none;margin:0;}
+  header aside{width:18%;max-width:70px;gap:3px;flex-shrink:0}
+  header aside div{height:5px;border-radius:4px;}
+  .deck{display:grid;grid-template-rows:auto auto;gap:8px;padding:7px;border-radius:12px;}
+  .lcd{display:grid;grid-template-rows:auto 68px;gap:6px;padding:8px 10px;border-radius:8px;}
+  .meta{gap:4px;font:12px/1.3 ui-monospace,monospace;text-shadow:none;}
+  #upload{min-height:44px;font:600 13px/1.2 Arial;padding:4px 8px;white-space:normal;text-align:center;border-radius:6px;}
+  #wave{height:68px;}
+  .transport{gap:12px;padding:4px 0;}
+  .transport button{width:62px;min-width:44px;height:48px;border-radius:8px;}
+  .transport b{border-left:11px solid;border-block:8px solid transparent;}
+  #play.pause b{border:0;border-inline:4px solid;width:15px;height:18px}
+  .knobs{padding:10px 0 13px;gap:8px;justify-content:space-around;}
+  .control{font:600 13px/1.3 Arial;min-width:0;}
+  .dial{width:clamp(54px,18vw,82px);margin:0 auto 9px;min-width:44px;}
+  .modes{gap:6px;padding:0 0 10px;}
+  .modes button{min-width:44px;min-height:44px;padding:8px 4px;font:600 14px Arial;border-radius:8px;}
+  footer{position:relative;min-height:58px;gap:8px;padding:6px;background:#d9d0c4;border:1px solid #b9aea0;border-radius:12px;box-shadow:0 4px 14px #2b211e50;}
+  footer button{min-width:44px;min-height:44px;height:auto;border-radius:8px;}
+  #save{flex:1;max-width:none;gap:8px;font:600 16px Arial;}
+  #palette{width:36%;padding:0 9px;justify-content:center;gap:0;}
+  #palette:after{width:7px;height:7px;border-width:0 2px 2px 0;margin:-3px 0 0 7px;}
+  #palette u{width:20px;flex-shrink:0;margin-right:-5px;}
+  #save svg{width:22px;}
+  dialog {position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:calc(100dvh - var(--safe-top) - 12px);border:0;border-radius:18px 18px 0 0;padding:20px max(16px,var(--safe-right)) calc(20px + var(--safe-bottom)) max(16px,var(--safe-left));box-shadow:0 -16px 46px #0008;}
+  dialog form{width:100%;max-width:480px;margin:auto;gap:14px;}
+  dialog form label{display:block;font:600 14px/1.4 Arial;}
+  dialog form input,dialog form select{font-size:16px;}
+  #colors{padding:14px;border-radius:14px;}
+  #colors button{min-height:44px;}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

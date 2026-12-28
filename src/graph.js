@@ -11,6 +11,12 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  root.onscroll=null
  root.replaceChildren()
  root.tabIndex=0
+ root.setAttribute('role','region');root.setAttribute('aria-label','Редактор графа')
+ // Keep stored positions in the desktop coordinate system. The touch layout
+ // expands spacing only in the view so larger controls do not overlap rows.
+ const touchLayout=typeof matchMedia==='function'&&matchMedia('(max-width: 600px)').matches
+ const spacingX=touchLayout?1.26:1,spacingY=touchLayout?1.85:1
+ root.classList.toggle('graph-touch-layout',touchLayout)
  const nodes=nodeIndex(p)
  const chosen=new Set((root.graphSelection||[]).filter(id=>nodes.has(id)))
  const groups=p.groups||[]
@@ -28,8 +34,9 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  mode.id='graphMode'
  mode.setAttribute('aria-pressed',String(dag))
  mode.title='Переключить свободные связи и линейные цепочки'
- const add=button(toolbar,'+ Узел',()=>{picker.hidden=!picker.hidden;if(!picker.hidden)search.focus()})
- add.id='graphAdd'
+ const add=button(toolbar,'+ Узел',()=>setPicker(picker.hidden,true))
+ add.id='graphAdd';add.setAttribute('aria-expanded','false');add.setAttribute('aria-controls','graphPicker')
+ toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Инструменты графа')
  const multi=button(toolbar,'Выбор',()=>{
   root.dataset.multiSelect=root.dataset.multiSelect==='1'?'0':'1'
   multi.setAttribute('aria-pressed',String(root.dataset.multiSelect==='1'))
@@ -45,6 +52,7 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  group.id='graphGroup'
  const groupName=document.createElement('input')
  groupName.placeholder='Имя группы';groupName.maxLength=80;groupName.setAttribute('aria-label','Имя группы')
+ groupName.autocomplete='off';groupName.enterKeyHint='done'
  toolbar.append(groupName)
  const groupList=document.createElement('select')
  groupList.id='graphGroups'
@@ -82,27 +90,34 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  }).id='graphSaveGroup'
  if(options.insertGroup)button(toolbar,'Вставить группу',()=>options.insertGroup()).id='graphInsertGroup'
  const picker=document.createElement('div')
- picker.className='graph-picker';picker.hidden=true
+ picker.className='graph-picker';picker.id='graphPicker';picker.hidden=true
+ picker.setAttribute('role','region');picker.setAttribute('aria-label','Добавить узел')
  const search=document.createElement('input')
  search.type='search';search.placeholder='Поиск генераторов и эффектов';search.setAttribute('aria-label','Поиск узла')
+ search.inputMode='search';search.enterKeyHint='search';search.autocomplete='off'
  picker.append(search)
  const results=document.createElement('div')
  picker.append(results);root.append(picker)
+ function setPicker(show,focus=false){
+  picker.hidden=!show;add.setAttribute('aria-expanded',String(show))
+  // On touch, do not open the system keyboard merely to browse the list.
+  if(show&&focus&&!touchLayout)search.focus()
+ }
  function filter(){
   results.replaceChildren()
   const query=search.value.toLocaleLowerCase().trim()
   const list=[...Object.entries(generators).map(([id,name])=>[id,name,'Генератор',options.addLayer]),...effects.map(name=>[name,name,'Эффект',options.addEffect])]
   for(const [id,name,type,callback] of list.filter(x=>x[3]&&x[1].toLocaleLowerCase().includes(query))){
-   const b=button(results,type+' · '+name,()=>{picker.hidden=true;callback(id)})
+   const b=button(results,type+' · '+name,()=>{setPicker(false);callback(id)})
    b.dataset.kind=id
   }
-  if(!results.children.length)results.textContent='Ничего не найдено'
+  if(!results.children.length){const empty=document.createElement('p');empty.setAttribute('role','status');empty.textContent='Ничего не найдено';results.append(empty)}
  }
  search.oninput=filter
  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}}
  filter()
  const mini=document.createElement('canvas')
- mini.className='graph-minimap';mini.width=140;mini.height=70;mini.title='Навигация по графу';mini.setAttribute('aria-label','Мини-карта графа')
+ mini.className='graph-minimap';mini.width=140;mini.height=70;mini.title='Навигация по графу';mini.setAttribute('aria-label','Мини-карта графа, стрелки для перемещения');mini.tabIndex=0;mini.setAttribute('role','group')
  toolbar.append(mini)
  const board=document.createElement('div')
  board.className='board'
@@ -177,6 +192,10 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   const r=mini.getBoundingClientRect()
   root.scrollTo((e.clientX-r.left)/r.width*board.offsetWidth*zoom-root.clientWidth/2,(e.clientY-r.top)/r.height*board.offsetHeight*zoom-root.clientHeight/2)
  }
+ mini.onkeydown=e=>{
+  const delta={ArrowLeft:[-100,0],ArrowRight:[100,0],ArrowUp:[0,-100],ArrowDown:[0,100]}[e.key]
+  if(delta){e.preventDefault();e.stopPropagation();root.scrollBy(...delta)}
+ }
  function updateGroups(){
   for(const [box,g] of groupBoxes){
    const els=g.nodes.map(id=>unitNodes.get(id)).filter(Boolean)
@@ -202,22 +221,22 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   head.title='Перетащите для перемещения. Нажмите для выбора слоя'
   let moved=false
   function place([a,b]){
-   el.style.left=a+'px'
-   el.style.top=b+'px'
-   board.style.minWidth=Math.max(board.offsetWidth,a+185)+'px'
-   board.style.minHeight=Math.max(board.offsetHeight,b+210)+'px'
+   el.style.left=a*spacingX+'px'
+   el.style.top=b*spacingY+'px'
+   board.style.minWidth=Math.max(board.offsetWidth,a*spacingX+Math.max(185,el.offsetWidth+20))+'px'
+   board.style.minHeight=Math.max(board.offsetHeight,b*spacingY+Math.max(210,el.offsetHeight+20))+'px'
   }
   place(o[key]||[x,y])
   head.onpointerdown=e=>{
    moved=false
-   const x0=el.offsetLeft,y0=el.offsetTop
+   const x0=el.offsetLeft/spacingX,y0=el.offsetTop/spacingY
    head.setPointerCapture(e.pointerId)
    head.onpointermove=t=>{
     if(!head.hasPointerCapture(e.pointerId))return
     const dx=t.clientX-e.clientX,dy=t.clientY-e.clientY
     if(Math.hypot(dx,dy)<4)return
     moved=true
-    o[key]=[x0+dx/zoom,y0+dy/zoom].map(n=>Math.max(0,Math.min(20000,n)))
+    o[key]=[x0+dx/zoom/spacingX,y0+dy/zoom/spacingY].map(n=>Math.max(0,Math.min(20000,n)))
     place(o[key])
     wires();updateGroups();minimap()
    }
@@ -227,12 +246,12 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
  function out(el,type,data){
   const b=button(el,type==='mask'?'Маска ●':typedNames[type]?typedNames[type]+' ●':'Выход ●',()=>{
    const same=pending?.b===b
-   pending?.b.classList.remove('armed')
+   if(pending){pending.b.classList.remove('armed');pending.b.setAttribute('aria-pressed','false')}
    pending=same?null:{type,b,...data}
-   b.classList.toggle('armed',!same)
+   b.classList.toggle('armed',!same);b.setAttribute('aria-pressed',String(!same))
   })
   b.className=typedNames[type]?'typed-out':'out'
-  b.dataset.portType=type
+  b.dataset.portType=type;b.setAttribute('aria-pressed','false')
   if(type==='mask')b.setAttribute('aria-label','Выход маски слоя')
   b.style.color=colors[type]
   return b
@@ -393,17 +412,17 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   title.onpointerdown=e=>{
    dragged=false
    const x0=card.offsetLeft,y0=card.offsetTop
-   const initial=positions.map(([obj,x,y])=>[obj,obj.pos?.[0]??x,obj.pos?.[1]??y])
+   const initial=positions.map(([obj,x,y])=>[obj,obj.pos?.[0]??x/spacingX,obj.pos?.[1]??y/spacingY])
    title.setPointerCapture(e.pointerId)
    title.onpointermove=t=>{
     if(!title.hasPointerCapture(e.pointerId))return
     const dx=(t.clientX-e.clientX)/zoom,dy=(t.clientY-e.clientY)/zoom
     if(Math.hypot(dx,dy)<4)return
     dragged=true
-    const tx=Math.max(-x0,Math.min(20000-Math.max(...initial.map(([,x])=>x)),dx))
-    const ty=Math.max(-y0,Math.min(20000-Math.max(...initial.map(([,x,y])=>y)),dy))
+    const tx=Math.max(-x0/spacingX,Math.min(20000-Math.max(...initial.map(([,x])=>x)),dx/spacingX))
+    const ty=Math.max(-y0/spacingY,Math.min(20000-Math.max(...initial.map(([,x,y])=>y)),dy/spacingY))
     for(const [obj,x,y] of initial)obj.pos=[x+tx,y+ty]
-    card.style.left=x0+tx+'px';card.style.top=y0+ty+'px'
+    card.style.left=x0+tx*spacingX+'px';card.style.top=y0+ty*spacingY+'px'
     board.style.minWidth=Math.max(board.offsetWidth,card.offsetLeft+card.offsetWidth+20)+'px'
     board.style.minHeight=Math.max(board.offsetHeight,card.offsetTop+card.offsetHeight+20)+'px'
     wires();minimap()
@@ -479,7 +498,12 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
   board.style.minWidth=Math.max(board.offsetWidth,card.offsetLeft+card.offsetWidth+20)+'px'
  }
  selection();updateGroups()
- if(!p.layers.length)board.textContent='Добавьте слой через «+ Слой»'
+ if(!p.layers.length){const empty=document.createElement('p');empty.setAttribute('role','status');empty.textContent='Добавьте слой через «+ Узел»';board.append(empty)}
+ // Actual extents include taller touch nodes and compound controls.
+ for(const el of board.querySelectorAll('.unit:not([hidden])')){
+  board.style.minWidth=Math.max(board.offsetWidth,el.offsetLeft+el.offsetWidth+20)+'px'
+  board.style.minHeight=Math.max(board.offsetHeight,el.offsetTop+el.offsetHeight+20)+'px'
+ }
  scale(zoom)
  root.scrollTo(...scroll)
  let last=-Infinity,current=time,signal=levels
@@ -498,10 +522,10 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    if(e.key.toLowerCase()==='c'&&options.saveGroup&&groupList.value){e.preventDefault();e.stopPropagation();options.saveGroup(groupList.value)}
    if(e.key.toLowerCase()==='v'&&options.insertGroup){e.preventDefault();e.stopPropagation();options.insertGroup()}
   }
-  if(e.key==='Escape'){pending?.b.classList.remove('armed');pending=null;picker.hidden=true;chosen.clear();selection();minimap()}
+  if(e.key==='Escape'){if(pending){pending.b.classList.remove('armed');pending.b.setAttribute('aria-pressed','false')}pending=null;setPicker(false);chosen.clear();selection();minimap()}
   if(e.key==='f'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input,textarea,select'))document.querySelector('#fit').click()
  }
- board.oncontextmenu=e=>{if(e.target===board){e.preventDefault();picker.hidden=false;search.focus()}}
+ board.oncontextmenu=e=>{if(e.target===board){e.preventDefault();setPicker(true,true)}}
  board.onpointerdown=e=>{
   if(e.target!==board)return
   const x=root.scrollLeft,y=root.scrollTop

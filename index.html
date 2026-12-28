@@ -1,19 +1,21 @@
 <!doctype html>
 <html lang="ru" class="dark">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ФАЗА — Studio</title>
 <link rel="icon" href="./src/phase.svg" type="image/svg+xml">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="src/mobile-shell.css">
+<link rel="stylesheet" href="src/mobile-controls.css">
 <header></header>
 <main data-panel="layers">
- <div id="mobileTools"></div>
+ <div id="mobileTools" aria-label="Разделы студии"></div>
  <aside class="left">
   <section class="stack"><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
   <section class="library"><h2>Шаблоны <button id="new" title="Создать пустой макет">+ Новый</button></h2><div id="templates"></div><button id="toolLibrary" type="button">Библиотека инструментов</button><button id="threeLibrary" type="button">3D-объекты</button></section>
  </aside>
  <article>
-  <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div></div>
+  <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div><button id="mobileFullscreenExit" type="button" aria-label="Выйти из полноэкранного режима" title="Выйти из полноэкранного режима">×</button></div>
  </article>
  <aside class="right"><div id="controls"></div><div id="simpleControls" hidden></div></aside>
   <section class="deck"><div id="tips" hidden><button id="smaller" aria-label="Уменьшить">−</button><output id="zoomValue"></output><button id="larger" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="align">Выровнять</button><p>Выберите выход и вход одного цвета. Перемещайте узлы за заголовок.</p></div>

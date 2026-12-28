@@ -1,0 +1,173 @@
+/* FAZA shared theme for HeroUI 3, shadcn Base Nova and coss Base UI.
+   The original clip palette is never changed by interface theme. */
+:root,html:root.dark,html:root[data-theme="dark"]{
+ color-scheme:dark;
+ --phase-canvas:#0f1015;
+ --phase-surface:#191a22;
+ --phase-surface-raised:#262936;
+ --phase-surface-hover:#303549;
+ --phase-text:#f2f4ff;
+ --phase-text-muted:#aeb6cd;
+ --phase-border:#3b4050;
+ --phase-border-strong:#606980;
+ --phase-accent:#a7b5ff;
+ --phase-accent-foreground:#11152b;
+ --phase-accent-soft:#283352;
+ --phase-selected:#2e385b;
+ --phase-focus:#b4c3ff;
+ --phase-danger:#ffadba;
+ --phase-danger-foreground:#32131d;
+ --phase-timeline:#242639;
+ --phase-amber:#ffd29a;
+ --phase-shadow:0 12px 32px rgb(3 5 15/.4);
+ --phase-shader-start:#151b2f;
+ --phase-shader-end:#394374;
+}
+html:root.light,html:root[data-theme="light"]{
+ color-scheme:light;
+ --phase-canvas:#f0f2f8;
+ --phase-surface:#ffffff;
+ --phase-surface-raised:#e5e9f3;
+ --phase-surface-hover:#d8deee;
+ --phase-text:#202538;
+ --phase-text-muted:#555f78;
+ --phase-border:#c9cfe0;
+ --phase-border-strong:#8994b3;
+ --phase-accent:#4655ac;
+ --phase-accent-foreground:#ffffff;
+ --phase-accent-soft:#dce4ff;
+ --phase-selected:#dce4ff;
+ --phase-focus:#39469f;
+ --phase-danger:#a82945;
+ --phase-danger-foreground:#ffffff;
+ --phase-timeline:#e0e5f4;
+ --phase-amber:#8b4a12;
+ --phase-shadow:0 12px 32px rgb(44 50 90/.16);
+ --phase-shader-start:#e5e9ff;
+ --phase-shader-end:#c6d1ed;
+}
+/* Names shared by both component systems. HeroUI uses --muted as text;
+   shadcn's bg-muted is mapped to the separate raised surface below. */
+html:root,html:root.dark,html:root.light,html:root[data-theme]{
+ --phase-safe-top:env(safe-area-inset-top,0px);
+ --phase-safe-bottom:env(safe-area-inset-bottom,0px);
+ --phase-safe-left:env(safe-area-inset-left,0px);
+ --phase-safe-right:env(safe-area-inset-right,0px);
+ --phase-target:44px;
+ --phase-radius-sm:6px;
+ --phase-radius-md:10px;
+ --phase-radius-lg:16px;
+ --phase-ease:cubic-bezier(.2,.8,.2,1);
+ --background:var(--phase-canvas);
+ --foreground:var(--phase-text);
+ --surface:var(--phase-surface);
+ --surface-foreground:var(--phase-text);
+ --surface-secondary:var(--phase-surface-raised);
+ --surface-tertiary:var(--phase-surface-hover);
+ --surface-hover:var(--phase-surface-hover);
+ --surface-shadow:var(--phase-shadow);
+ --card:var(--phase-surface);
+ --card-foreground:var(--phase-text);
+ --popover:var(--phase-surface);
+ --popover-foreground:var(--phase-text);
+ --primary:var(--phase-accent);
+ --primary-foreground:var(--phase-accent-foreground);
+ --secondary:var(--phase-surface-raised);
+ --secondary-foreground:var(--phase-text);
+ --muted:var(--phase-text-muted);
+ --muted-foreground:var(--phase-text-muted);
+ --accent:var(--phase-accent);
+ --accent-foreground:var(--phase-accent-foreground);
+ --accent-soft:var(--phase-accent-soft);
+ --accent-soft-foreground:var(--phase-text);
+ --border:var(--phase-border);
+ --border-secondary:var(--phase-border-strong);
+ --input:var(--phase-border);
+ --line:var(--phase-border);
+ --ring:var(--phase-focus);
+ --focus:var(--phase-focus);
+ --field-background:var(--phase-surface-raised);
+ --field-foreground:var(--phase-text);
+ --field-placeholder:var(--phase-text-muted);
+ --field-border:var(--phase-border);
+ --destructive:var(--phase-danger);
+ --danger:var(--phase-danger);
+ --danger-foreground:var(--phase-danger-foreground);
+ --radius:var(--phase-radius-md);
+ --field-radius:var(--phase-radius-sm);
+ background:var(--phase-canvas);
+ color:var(--phase-text);
+}
+@theme inline {
+ --color-background:var(--background);
+ --color-foreground:var(--foreground);
+ --color-card:var(--card);
+ --color-card-foreground:var(--card-foreground);
+ --color-popover:var(--popover);
+ --color-popover-foreground:var(--popover-foreground);
+ --color-primary:var(--primary);
+ --color-primary-foreground:var(--primary-foreground);
+ --color-secondary:var(--secondary);
+ --color-secondary-foreground:var(--secondary-foreground);
+ --color-muted:var(--phase-surface-raised);
+ --color-muted-foreground:var(--muted-foreground);
+ --color-accent:var(--accent);
+ --color-accent-foreground:var(--accent-foreground);
+ --color-border:var(--border);
+ --color-input:var(--input);
+ --color-ring:var(--ring);
+ --color-destructive:var(--destructive);
+ --radius-sm:var(--phase-radius-sm);
+ --radius-md:var(--phase-radius-md);
+ --radius-lg:var(--phase-radius-lg);
+}
+html:root :where(button,select,input,textarea,[tabindex]):focus-visible{
+ outline:2px solid var(--phase-focus);
+ outline-offset:2px;
+}
+.phase-shader-host{position:relative;isolation:isolate}
+.phase-shader-accent{
+ position:absolute;
+ inset:0;
+ z-index:-1;
+ pointer-events:none;
+ overflow:hidden;
+ border-radius:inherit;
+ background-image:linear-gradient(112deg,var(--phase-shader-start),var(--phase-shader-end),var(--phase-shader-start));
+ background-size:cover;
+ background-position:center;
+ opacity:.7;
+}
+.phase-shader-accent__snapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.phase-shader-accent__render{position:absolute;inset:0;width:min(256px,100%);height:min(64px,100%);pointer-events:none}
+@media (prefers-reduced-motion:reduce){
+ .phase-shader-accent canvas,.phase-shader-accent__render{display:none!important}
+ :where([data-slot=sheet-content],[data-slot=sheet-popup],[data-slot=drawer-popup],[data-slot=sheet-backdrop],[data-slot=sheet-overlay],[data-slot=drawer-overlay]){
+  transition-duration:0s!important;animation-duration:0s!important
+ }
+}
+/* Existing non-component editor surfaces need explicit light overrides; keep
+   the artwork and graph workspace dark as deliberate isolated work areas. */
+html:root:is(.light,[data-theme="light"]) :is(header,.deck,.tempo,#save,#upload,.views,.tracks,.trackTitle,.keyTitle,.modulation-card){
+ background:var(--phase-surface);
+ color:var(--phase-text);
+ border-color:var(--phase-border);
+}
+html:root:is(.light,[data-theme="light"]) :is(button:not([data-slot]),input:not([data-slot]),select,textarea):not(#nodes *):not(.hot){
+ background:var(--phase-surface-raised);
+ border-color:var(--phase-border);
+ color:var(--phase-text);
+}
+html:root:is(.light,[data-theme="light"]) :is(label,.layer button,.row button,#projects):not(#nodes *),
+html:root:is(.light,[data-theme="light"]) label :is(input,select):not(#nodes *){color:var(--phase-text-muted)}
+html:root:is(.light,[data-theme="light"]) :is(.layer.selected,.animation-key-row.key-row-selected,header .views [aria-pressed=true]){
+ background:var(--phase-selected);color:var(--phase-text);border-color:var(--phase-border-strong);
+}
+html:root:is(.light,[data-theme="light"]) :is(#stage,#nodes){color:#eef0f6;background-color:#12151d}
+html:root:is(.light,[data-theme="light"]) #nodes :is(button,input,select){color:#e8eeff}
+html:root:is(.light,[data-theme="light"]) #wave{background:var(--phase-timeline)}
+html:root:is(.light,[data-theme="light"]) #templates button span{background:linear-gradient(transparent,#f4f6fbf7);color:var(--phase-text)}
+
+html:root:is(.light,[data-theme="light"]) :is(header button:not(#export,.toggle-button),.transport button:not(#play),time,.right output){color:var(--phase-text)}
+html:root:is(.light,[data-theme="light"]) :is(header .views .toggle-button:not([aria-pressed=true]),#ruler,.monitor,details summary,#tips,.frequency-status,.frequency-legend){color:var(--phase-text-muted)}
+html:root:is(.light,[data-theme="light"]) [data-slot=tooltip-content]{color:var(--phase-text);background:var(--phase-surface)}

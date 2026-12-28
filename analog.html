@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ФАЗА — редактор музыкальных визуализаций</title>
 <link rel="stylesheet" href="style.css">
 <main>
@@ -11,12 +11,12 @@
 <button id="edit" aria-label="Изменить подпись" title="Изменить подпись">✎</button>
 </section>
 <section class="panel">
-<header><div><strong><a href="./" title="Открыть Studio" style="color:inherit;text-decoration:none">ФАЗА</a></strong><small><a href="./" style="color:inherit">← Вернуться в Studio</a></small></div><aside></aside></header>
+<header><div><strong><a href="./" title="Открыть Studio" style="color:inherit;text-decoration:none">ФАЗА</a></strong><small><a href="./" aria-label="Вернуться в Studio" style="color:inherit"><span class="return-long">← Вернуться в Studio</span><span class="return-short" aria-hidden="true">← Studio</span></a></small></div><aside></aside></header>
 <div class="deck">
 <div class="lcd">
 <div class="meta"><time>00:00 / 00:15</time><button id="upload">↑ Загрузить трек</button></div>
 <input type="file" id="file" accept="audio/*" hidden>
-<canvas id="wave" width="1200" height="160" tabindex="0" role="slider" aria-label="Позиция в треке"></canvas>
+<canvas id="wave" width="1200" height="160" tabindex="0" role="slider" aria-label="Позиция в треке" aria-valuemin="0" aria-valuenow="0"></canvas>
 </div>
 <div class="transport">
 <button id="prev" aria-label="Назад на 5 секунд"><b></b><b></b></button>
@@ -24,18 +24,18 @@
 <button id="next" aria-label="Вперёд на 5 секунд"><b></b><b></b></button>
 </div>
 </div>
-<div class="knobs"></div>
-<div class="modes"><button>Пульс</button><button class="on">Бас</button><button>Спектр</button></div>
+<div class="knobs" role="group" aria-label="Параметры визуализации"></div>
+<div class="modes" role="group" aria-label="Режим визуализации"><button>Пульс</button><button class="on">Бас</button><button>Спектр</button></div>
 <footer>
 <button id="palette" aria-label="Сменить палитру" popovertarget="colors"></button>
-<div id="colors" popover></div>
+<div id="colors" popover aria-label="Цветовые палитры"></div>
 <button id="save" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg><span>Экспорт</span></button>
 </footer>
 </section>
 </main>
-<dialog id="titles"><form method="dialog"><label>Артист<input maxlength="24" id="artist" value="ЛИНИЯ"></label><label>Название<input maxlength="36" id="song" value="После света"></label><button class="on">Готово</button></form></dialog>
-<dialog id="output"><form method="dialog"><h2>Экспорт</h2><label>Начало фрагмента <output id="stamp"></output><input type="range" id="start" min="0" step=".1" value="0"></label>
-<label>Длительность, с<input type="number" step="any" min="0.01" id="duration" required></label>
+<dialog id="titles" aria-labelledby="titlesHeading"><form method="dialog"><h2 id="titlesHeading">Подпись визуализации</h2><label>Артист<input maxlength="24" id="artist" value="ЛИНИЯ" autocomplete="off" enterkeyhint="next"></label><label>Название<input maxlength="36" id="song" value="После света" autocomplete="off" enterkeyhint="done"></label><button class="on">Готово</button></form></dialog>
+<dialog id="output" aria-labelledby="outputHeading"><form method="dialog"><h2 id="outputHeading">Экспорт</h2><label>Начало фрагмента <output id="stamp"></output><input type="range" id="start" min="0" step=".1" value="0"></label>
+<label>Длительность, с<input type="number" step="any" min="0.01" id="duration" required inputmode="decimal" enterkeyhint="done"></label>
 <label>Разрешение видео
   <select id="resolution">
     <option value="720">HD · 720 × 1280</option>

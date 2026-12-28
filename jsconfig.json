@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {"@/*": ["./src/*"]},
+    "jsx": "react-jsx",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "module": "ESNext"
+  },
+  "include": ["src", "*.js", "*.mjs", "tests"]
+}

@@ -3,9 +3,15 @@ import React from 'react'
 import {createRoot} from 'react-dom/client'
 import {createPortal} from 'react-dom'
 import {Button, ButtonGroup, Input, ToggleButton, Tooltip} from '@heroui/react'
+import {Button as MobileButton} from './components/ui/button'
+import {Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription} from './components/ui/sheet'
+import {ToggleGroup,ToggleGroupItem} from './components/ui/toggle-group'
+import {installMobileShell,mobileLayout} from './mobile-shell.js'
+import {ShaderAccent} from './shader-accent.jsx'
+import {getTheme,toggleTheme} from './mobile-theme.js'
 import {
   FolderOpen, Image, Maximize, PanelsTopLeft, Pause, Play, Redo2, Save, Scaling,
-  SkipBack, SkipForward, Undo2, Upload, Workflow, Music2, FileVideo
+  SkipBack, SkipForward, Undo2, Upload, Workflow, Music2, FileVideo, Layers3, SlidersHorizontal, LayoutTemplate, AudioLines, MoreHorizontal, Moon, Sun
 } from 'lucide-react'
 
 function Hint({text, children}) {
@@ -15,9 +21,16 @@ function Hint({text, children}) {
   </Tooltip>
 }
 
+function useTheme(){
+  const [theme,setTheme]=React.useState(getTheme)
+  React.useEffect(()=>{const change=event=>setTheme(event.detail);window.addEventListener('phase-theme-change',change);return()=>window.removeEventListener('phase-theme-change',change)},[])
+  return theme
+}
 function ProjectTools({state, actions}) {
+  const theme=useTheme()
   return <>
-    <div className="project-id">
+    <div className="project-id phase-shader-host">
+      <ShaderAccent/>
       <a className="brand" href="./">ФАЗА</a>
       <Hint text="Мои макеты">
         <Button id="projects" aria-label="Мои макеты" variant="ghost" onPress={actions.projects}>
@@ -25,14 +38,18 @@ function ProjectTools({state, actions}) {
         </Button>
       </Hint>
       <Input id="name" aria-label="Имя макета" maxLength={60} variant="secondary"
-        value={state.name} onChange={event => actions.rename(event.target.value)} />
+        autoComplete="off" enterKeyHint="done" spellCheck={false} inputMode="text" value={state.name} onChange={event => actions.rename(event.target.value)} />
+      <MobileButton id="themeToggle" className="phase-theme-desktop" variant="ghost" size="icon"
+        aria-label={theme==='dark'?'Светлая тема':'Тёмная тема'} title={theme==='dark'?'Светлая тема':'Тёмная тема'} onClick={toggleTheme}>
+        {theme==='dark'?<Sun/>:<Moon/>}
+      </MobileButton>
     </div>
     <div role="group" aria-label="Рабочая область" className="views">
       <ToggleButton id="simple" size="sm" variant="ghost" isSelected={state.simple} onChange={actions.simple}>Simple</ToggleButton>
       <ToggleButton id="view" size="sm" variant="ghost" isSelected={!state.graph&&!state.simple}
-        onChange={() => actions.graph(false)}><Image />Холст</ToggleButton>
+        onChange={() => {actions.graph(false);if(mobileLayout()){actions.focus(false);actions.panel('canvas')}}}><Image />Холст</ToggleButton>
       <ToggleButton id="graph" size="sm" variant="ghost" isSelected={state.graph}
-        onChange={() => actions.graph(true)}><Workflow />Граф</ToggleButton>
+        onChange={() => {actions.graph(true);if(mobileLayout()){actions.focus(false);actions.panel('canvas')}}}><Workflow />Граф</ToggleButton>
     </div>
     <div className="canvas-actions"><CanvasTools state={state} actions={actions} /></div>
     <div className="project-end">
@@ -92,8 +109,49 @@ function Playback({state, actions}) {
   </>
 }
 
+const mobilePanels=[
+  ['canvas','Просмотр',Image],['layers','Слои',Layers3],['settings','Настройки',SlidersHorizontal],
+  ['library','Шаблоны',LayoutTemplate],['timeline','Таймлайн',AudioLines]
+]
+function MobileNavigation({state,actions}) {
+  const [more,setMore]=React.useState(false)
+  const theme=useTheme()
+  const panel=key=>{if(state.focus)actions.focus(false);actions.panel(key)}
+  // Close the sheet before opening a native project/export dialog so that
+  // each modal retains its own focus and Escape handling.
+  const command=(callback,immediate=false)=>()=>{setMore(false);if(immediate)callback();else setTimeout(callback,220)}
+  return <nav aria-label="Разделы мобильной студии">
+    <ToggleGroup value={state.focus?[]:[state.panel]} onValueChange={value=>value[0]&&panel(value[0])}
+      aria-label="Разделы" className="phase-mobile-tabs" variant="default" spacing={1}>
+      {mobilePanels.map(([key,title,Icon]) => <ToggleGroupItem key={key} type="button" value={key} data-mobile-panel={key} aria-label={title} title={title}>
+        <Icon aria-hidden="true" data-icon="inline-start"/>{key==='settings'?<><span className="mobile-label-long">{title}</span><span className="mobile-label-short" aria-hidden="true">Правки</span></>:<span>{title}</span>}
+      </ToggleGroupItem>)}
+    </ToggleGroup>
+    <Sheet open={more} onOpenChange={setMore}>
+      <SheetTrigger render={<MobileButton id="mobileMore" type="button" variant="ghost" aria-label="Ещё команды"/>}>
+        <MoreHorizontal aria-hidden="true" data-icon="inline-start"/><span>Ещё</span>
+      </SheetTrigger>
+      <SheetContent side="bottom" className="phase-mobile-command-sheet">
+        <SheetHeader><SheetTitle>Команды студии</SheetTitle><SheetDescription>Проект, просмотр и история изменений.</SheetDescription></SheetHeader>
+        <div className="phase-mobile-command-panel">
+          <MobileButton variant="ghost" onClick={command(()=>actions.focus(!state.focus))}><PanelsTopLeft/>{state.focus?'Вернуть панели':'Режим фокуса'}</MobileButton>
+          <MobileButton variant="ghost" onClick={command(actions.fullscreen,true)}><Maximize/>Полноэкранный просмотр</MobileButton>
+          <MobileButton variant="ghost" disabled={!state.undo} onClick={command(()=>actions.travel(false))}><Undo2/>Отменить действие</MobileButton>
+          <MobileButton variant="ghost" disabled={!state.redo} onClick={command(()=>actions.travel(true))}><Redo2/>Повторить действие</MobileButton>
+          <MobileButton variant="ghost" onClick={command(toggleTheme)}>{theme==='dark'?<Sun/>:<Moon/>}{theme==='dark'?'Светлая тема':'Тёмная тема'}</MobileButton>
+          <MobileButton variant="ghost" onClick={command(actions.projects)}><FolderOpen/>Мои макеты</MobileButton>
+          <MobileButton variant="ghost" onClick={command(actions.save)}><Save/>Сохранить макет</MobileButton>
+          <MobileButton variant="ghost" onClick={command(()=>{panel('library');document.getElementById('toolLibrary')?.click()})}><LayoutTemplate/>Инструменты</MobileButton>
+          <MobileButton variant="ghost" nativeButton={false} render={<a href="analog.html"/>}><AudioLines/>Analog</MobileButton>
+        </div>
+      </SheetContent>
+    </Sheet>
+  </nav>
+}
+
 // Keep audio frames and canvas updates outside React. Only changed control state renders.
 export function mountTools(actions) {
+  installMobileShell(actions)
   const root = createRoot(document.querySelector('header'))
   const playback = document.querySelector('#playback')
   const audio = document.querySelector('#audioActions')
@@ -105,12 +163,7 @@ export function mountTools(actions) {
     root.render(<>
       <ProjectTools state={state} actions={actions} />
       {createPortal(<Playback state={state} actions={actions} />, playback)}
-      {createPortal(<div role="group" aria-label="Инструменты слоя">
-        {[['layers','Слои'],['settings','Настройки'],['library','Шаблоны']].map(([key,title]) =>
-          <ToggleButton key={key} variant="ghost" size="sm" isSelected={state.panel===key}
-            onChange={() => actions.panel(key)}>{title}</ToggleButton>
-        )}
-      </div>,mobile)}
+      {createPortal(<MobileNavigation state={state} actions={actions} />,mobile)}
       {createPortal(<TrackImport loading={state.loading} onUpload={actions.upload} />,trackImport)}
       {createPortal(<>
         <Monitor onVolume={actions.volume} disabled={state.loading || state.silent} />

@@ -6,3 +6,7 @@ dist/
 !.env.example
 *.log
 .DS_Store
+
+# Official agent skills installed locally for project-scoped development.
+.agents/skills/
+__pycache__/

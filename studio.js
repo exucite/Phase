@@ -1,4 +1,6 @@
 import {mountTools} from './src/StudioTools.jsx'
+import {mountMobileControls} from './src/mobile-controls.js'
+import {initTheme} from './src/mobile-theme.js'
 import {toolbar,layerIcons,inspectorIcons,effectIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
@@ -20,6 +22,8 @@ import * as sound from './sound.js'
 import {chooseFormat,encode} from './video.js'
 const $=s=>document.querySelector(s)
 const art=$('#art'),stage=$('#stage'),wave=$('#wave'),dialog=$('dialog')
+initTheme()
+mountMobileControls()
 toolbar()
 const draw=renderer(art)
 let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
@@ -31,7 +35,15 @@ const spectrumAt=t=>sound.spectrum(t,tempoOverride(project))
 const updateTools=mountTools({
  travel,save,projects,exportProject,graph:toggleGraph,simple:toggleSimple,ratio:changeRatio,transform:toggleTransform,
  rename(name){project.name=name;updateTools({name})},
- fullscreen:()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen(),
+ async fullscreen(){
+  const main=$('main')
+  if(main.classList.contains('mobile-fullscreen')){main.classList.remove('mobile-fullscreen');return}
+  try{
+   if(document.fullscreenElement){await document.exitFullscreen();return}
+   if(stage.requestFullscreen){await stage.requestFullscreen();return}
+  }catch{}
+  main.classList.add('mobile-fullscreen')
+ },
  panel:selectPanel,volume:sound.setVolume,
  focus(focus){
   $('main').classList.toggle('focused',focus)
@@ -117,9 +129,14 @@ document.addEventListener('drop',e=>{
  }else message('Перетащите изображение или аудио')
 })
 function modal(title,html){
- $('#body').innerHTML='<h2>'+title+'</h2>'+html
+ $('#body').innerHTML='<h2 id="phaseDialogHeading" tabindex="-1">'+title+'</h2>'+html
+ dialog.setAttribute('aria-labelledby','phaseDialogHeading')
  $('#close').textContent='Закрыть'
+ const heading=$('#phaseDialogHeading')
+ const phone=matchMedia('(max-width:950px)').matches
+ if(phone)heading.setAttribute('autofocus','')
  if(!dialog.open)dialog.showModal()
+ if(phone)heading.focus({preventScroll:true})
  dialog.scrollTop=0
 }
 function download(blob,ext){
@@ -130,7 +147,7 @@ function download(blob,ext){
  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
 function resize(){
- const k=Math.min((stage.clientWidth-34)/project.width,(stage.clientHeight-34)/project.height)
+ const k=Math.max(0,Math.min((stage.clientWidth-34)/project.width,(stage.clientHeight-34)/project.height))
  art.style.width=project.width*k+'px'
  art.style.height=project.height*k+'px'
  const scale=Math.min(1,1100/Math.max(project.width,project.height))
@@ -578,7 +595,7 @@ function choose(title,items,action){
  modal(title,'<input type="search" aria-label="Поиск" placeholder="Поиск">')
  const search=$('#body input')
  search.oninput=()=>$('#body').querySelectorAll('button').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(search.value.toLowerCase()))
- search.focus()
+ if(!matchMedia('(max-width:950px)').matches)search.focus()
  for(const [key,label] of Object.entries(items)){
   const button=document.createElement('button')
   button.type='button'
@@ -688,7 +705,7 @@ function openToolLibrary(){
  for(const [id,title] of [['all','Все'],...toolCollections.map(c=>[c.id,c.name])]){
   const b=document.createElement('button');b.type='button';b.textContent=title;b.setAttribute('aria-pressed',String(id===active));b.onclick=()=>{active=id;for(const other of categories.children)other.setAttribute('aria-pressed',String(other===b));render()};categories.append(b)
  }
- search.oninput=render;render();search.focus()
+ search.oninput=render;render();if(!matchMedia('(max-width:950px)').matches)search.focus()
 }
 $('#toolLibrary').onclick=openToolLibrary
 function toggleGraph(show){

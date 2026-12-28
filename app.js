@@ -46,8 +46,10 @@ function addDial(label,index) {
 }
 ;['Сила','Скорость','Отклик'].forEach(addDial)
 document.querySelectorAll('.modes button').forEach((button,i)=>{
+  button.setAttribute('aria-pressed',String(i===mode))
   button.onclick=()=>{
     $('.modes .on').classList.remove('on')
+    document.querySelectorAll('.modes button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)))
     button.classList.add('on')
     mode=i
   }
@@ -118,6 +120,7 @@ let loadId=0
 async function load(file){
   const id=++loadId
   $('#upload').textContent='Загрузка…'
+  $('#upload').setAttribute('aria-busy','true')
   try{
     const data=await (file||await fetch(new URL('./demo.wav',import.meta.url))).arrayBuffer()
     const decoded=await audio.decodeAudioData(data)
@@ -140,7 +143,7 @@ async function load(file){
     peaks=peaks.map(x=>x/max)
     wave.setAttribute('aria-valuemax',buffer.duration)
   }catch{alert('Не удалось открыть аудио. Выберите другой файл.')}
-  finally{if(id===loadId)$('#upload').textContent='↑ Загрузить трек'}
+  finally{if(id===loadId){$('#upload').textContent='↑ Загрузить трек';$('#upload').removeAttribute('aria-busy')}}
 }
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=e=>{

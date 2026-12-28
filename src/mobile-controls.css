@@ -1,0 +1,167 @@
+/* Native controls and reusable coss/HeroUI patterns use the same touch target.
+   Keep the desktop editor unaffected. The mobile shell owns navigation/layout. */
+.mobile-empty{padding:14px 0;color:var(--phase-text-muted,var(--muted));line-height:1.55}
+#layers:empty::after{content:'Нет слоёв. Добавьте генератор, изображение или текст.';display:block;padding:16px 4px;color:var(--phase-text-muted,var(--muted));line-height:1.5}
+@media (max-width:600px){
+ :is(dialog,#controls,#simpleControls,#tempoPanel,#nodes,#toolResults) :is(input:not([type=hidden]):not([type=range]):not([type=checkbox]):not([type=file]),select,textarea){
+  max-width:100%;min-width:0;font-size:16px;line-height:1.35;min-height:var(--phase-target,44px);
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel) :is(input[type=text],input[type=search],input[type=number],select,textarea){
+  padding:10px 12px;
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel,#toolResults,#templates) :is(button,a.analog-link){
+  min-height:var(--phase-target,44px);max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel) label{
+  color:var(--phase-text,var(--foreground));font-size:13px;line-height:1.45;
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel) label:has(input[type=checkbox]){
+  display:flex;align-items:center;gap:12px;min-height:var(--phase-target,44px);cursor:pointer;line-height:1.35;
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel) input[type=checkbox]{
+  width:22px;height:22px;flex-shrink:0;accent-color:var(--phase-accent,var(--accent));margin:0;
+ }
+ :is(dialog,#controls,#simpleControls,#tempoPanel) input[type=color]{
+  min-height:var(--phase-target,44px);padding:4px;
+ }
+ :is(#controls,#simpleControls,#tempoPanel) input[type=range]{
+  height:var(--phase-target,44px);min-height:var(--phase-target,44px);touch-action:pan-y;
+ }
+ #controls input[type=range]::-webkit-slider-thumb{width:24px;height:24px}
+ #controls input[type=range]::-moz-range-thumb{width:24px;height:24px}
+ #controls .dials label{grid-template-columns:minmax(0,1fr) 52px}
+ #controls .dials output{font-size:14px}
+ :is(#controls,#simpleControls,#tempoPanel) details>summary{
+  min-height:var(--phase-target,44px);padding:12px 0;
+ }
+ :is(#controls,#simpleControls,#tempoPanel) .row{min-width:0;flex-wrap:wrap}
+ :is(#controls,#simpleControls,#tempoPanel) .row label{min-width:calc(50% - 8px);flex:1}
+ :is(#controls,#simpleControls) .row span{min-width:0}
+ #effects>.row,#effects .row{flex-wrap:nowrap}
+ .layer{min-height:56px;gap:4px;padding-block:4px}
+ .layer span{min-width:0}
+ .layer button,#effects .row button,#copy,#remove,#insert{
+  width:var(--phase-target,44px);height:var(--phase-target,44px);min-width:var(--phase-target,44px);min-height:var(--phase-target,44px)
+ }
+ .layer button{opacity:1!important}
+ :is(#new,#add,#addFx,#toolLibrary,#threeLibrary){min-height:var(--phase-target,44px)}
+ .animation-key-row{flex-wrap:nowrap!important}
+ .animation-key-row button:first-child{min-width:0;white-space:normal}
+ .curve-editor__label{align-items:flex-start;flex-wrap:wrap}
+ .curve-editor__label select{max-width:100%}
+ .curve-editor__numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .curve-editor__numbers input{padding:8px}
+ .curve-editor__handle{r:14px}
+ .curve-editor__plot{max-height:300px}
+ .frequency-picker{min-height:136px}
+ #templates{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #templates button{min-width:0;display:block;text-wrap:pretty}
+ #templates button span{display:block;min-height:30px}
+ #toolCategories{gap:7px;overflow-x:auto;flex-wrap:nowrap;overscroll-behavior-inline:contain;scrollbar-width:thin;padding-block:2px}
+ #toolCategories button{flex:none;white-space:nowrap;min-width:var(--phase-target,44px)}
+ #toolResults{max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:16px}
+ dialog{
+  width:min(calc(100vw - 24px),480px);max-width:100%;max-height:min(86dvh,720px);
+  padding:16px 16px max(16px,var(--phase-safe-bottom,0px));overflow:auto;
+  overscroll-behavior:contain;scroll-padding-block:20px;touch-action:pan-y;
+ }
+ dialog h2{line-height:1.4;margin-bottom:12px;font-size:18px}
+ dialog form{min-width:0}
+ dialog .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ dialog .row label{min-width:0}
+ dialog textarea{min-height:150px;overflow:auto;white-space:pre}
+ dialog #close{margin-top:16px;min-height:var(--phase-target,44px)}
+ dialog #body>.analog-link{display:flex;align-items:center;margin-bottom:6px}
+ #message{max-width:calc(100vw - 24px);width:max-content;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.45;text-align:center}
+ #tempoPanel{
+  width:min(340px,calc(100vw - 24px));max-height:60dvh;overflow:auto;overscroll-behavior:contain;
+  scroll-padding-block:12px;touch-action:pan-y;
+ }
+ #tempoPanel .tempo-entry{display:grid;grid-template-columns:minmax(54px,.8fr) auto minmax(44px,.8fr) minmax(74px,1fr);gap:6px;min-width:0}
+ #tempoPanel .tempo-entry #bpm{width:100%;min-height:var(--phase-target,44px);padding-inline:6px}
+ #tempoPanel .tempo-entry span{margin:0}
+ #tempoPanel .row button{flex:1;min-width:0}
+ #tempoPanel .row label{min-width:0}
+ #playback :is(button,[role=button]),.transport :is(#mark,#upload,#tempoToggle,#mute,#monitorMute){min-width:var(--phase-target,44px);min-height:var(--phase-target,44px)}
+ #playback #play{width:var(--phase-target,44px);height:var(--phase-target,44px)}
+ #audioActions .monitor{min-width:0}
+ .volume-control{height:var(--phase-target,44px)}
+ .volume-thumb{width:24px;height:24px}
+ #markers{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+ #markers button{min-height:var(--phase-target,44px)}
+ .tracks{min-width:0;max-width:100%;overflow:clip}
+ #wave{min-height:48px}
+ #lane{min-height:var(--phase-target,44px);font-size:16px;padding-inline:3px}
+ #laneKeys,.keyTitle{height:48px;min-height:48px}
+ #laneKeys button{
+  width:var(--phase-target,44px);height:var(--phase-target,44px);
+  transform:translate(-50%,-50%);border:0;background:transparent;padding:0;
+ }
+ #laneKeys button::before{content:'';position:absolute;inset:calc(50% - 6px);background:#d7baff;border-radius:2px;transform:rotate(45deg);pointer-events:none}
+ #laneKeys button.key-selected{background:transparent;outline:0}
+ #laneKeys button.key-selected::before{background:#ffe0a6;outline:1px solid #fff}
+ #laneKeys button:focus-visible::before{outline:2px solid var(--phase-accent,var(--accent));outline-offset:3px}
+ #transform button{width:var(--phase-target,44px);height:var(--phase-target,44px)}
+ #rotate{top:calc(-1 * var(--phase-target,44px));left:calc(50% - 22px)}
+ #scale{bottom:-22px;right:-22px}
+ #nodes{
+  max-width:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ }
+ .graph-tools{
+  width:100%;max-width:100%;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;
+  padding:8px;touch-action:pan-x;scrollbar-width:thin;
+ }
+ .graph-tools :is(button,select,input){
+  flex:none;min-height:var(--phase-target,44px);min-width:var(--phase-target,44px);max-width:200px;
+  padding:8px 10px;font-size:13px;line-height:1.3;
+ }
+ .graph-tools input{width:148px;font-size:16px}
+ .graph-minimap{width:96px;height:48px;flex:none;margin-inline-start:0;touch-action:none}
+ .graph-picker{top:68px;left:8px;width:min(320px,calc(100% - 16px));max-height:min(44dvh,350px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px}
+ .graph-picker input,.graph-picker button{min-height:var(--phase-target,44px);font-size:14px;padding:8px 10px;margin-bottom:6px}
+ .graph-picker input{font-size:16px}
+ #nodes.graph-touch-layout .unit{width:190px;padding:8px}
+ #nodes.graph-touch-layout .unit.graph-compound{width:236px}
+ #nodes.graph-touch-layout .unit :is(button,input,select){min-height:var(--phase-target,44px);font-size:13px;line-height:1.25}
+ #nodes.graph-touch-layout .unit :is(button,select,input:not([type=range])){min-width:var(--phase-target,44px);padding:6px 8px}
+ #nodes.graph-touch-layout .unit :is(select,input:not([type=range])){font-size:16px;width:100%}
+ #nodes.graph-touch-layout .unit input[type=range]{width:100%;height:var(--phase-target,44px)}
+ #nodes.graph-touch-layout .unit button:first-child{height:auto;min-height:var(--phase-target,44px);white-space:normal;overflow-wrap:anywhere}
+ #nodes.graph-touch-layout .graph-typed-row{gap:2px}
+ #nodes.graph-touch-layout .graph-typed-row button:first-child,#nodes.graph-touch-layout .graph-secondary-ports button:first-child{width:auto}
+ #tips{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+ #tips button{min-height:var(--phase-target,44px);min-width:var(--phase-target,44px);font-size:13px}
+}
+@media (max-width:430px){
+ #upload{width:var(--phase-target,44px);padding-inline:0}
+ #upload span{display:none}
+ #tempoToggle{font-size:12px;white-space:nowrap;padding-inline:5px}
+ .volume{width:clamp(44px,13vw,60px)}
+ #audioActions,.monitor{gap:3px}
+}
+@media (max-width:350px){
+ dialog{padding-inline:12px;width:calc(100vw - 16px)}
+ dialog .row{gap:7px}
+ #controls .row button,#simpleControls .row button{min-width:0}
+}
+.phase-import-progress{animation:phase-import-spin 1.1s linear infinite}
+@keyframes phase-import-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.phase-import-progress{animation:none}}
+@media(max-width:600px){
+ /* Legacy compact icon selectors contain multiple IDs; match their
+    specificity explicitly rather than using a global !important. */
+ :is(#playback,#audioActions) button[id][aria-label]:is(#jumpStart,#jumpEnd,#play,#monitorMute){
+  width:var(--phase-target,44px);min-width:var(--phase-target,44px);
+  height:var(--phase-target,44px);min-height:var(--phase-target,44px);flex:none;
+ }
+}
+/* The upstream horizontal coss control is intended for wide forms; the
+   transport monitor is deliberately compact. Keep track/knob within its
+   own box rather than overflowing over the adjacent mute control. */
+#audioActions .monitor .volume{flex:0 0 auto;min-width:44px}
+#audioActions .monitor .volume-control{width:100%;min-width:44px;max-width:100%}
+#audioActions .monitor .volume-track{min-width:0;background:var(--phase-border-strong,var(--border))}
+#audioActions .monitor .volume-track::before{background:var(--phase-border-strong,var(--border))}
+#audioActions .monitor .volume-fill{z-index:1;background:var(--phase-accent,var(--accent))}
+#audioActions .monitor .volume-thumb{z-index:2;background:var(--phase-accent,var(--accent));border:2px solid var(--phase-surface,var(--surface))}
+#audioActions .monitor .volume-thumb:focus-within{outline:2px solid var(--phase-focus,var(--accent));outline-offset:3px}
