@@ -635,14 +635,14 @@ async function applyGroup(preset){
 async function duplicateGroup(id){
  try{await applyGroup(captureGroup(project,id))}catch(e){message(e.message)}
 }
-async function persistPreset(preset){
+async function persistPreset(preset,label='Сохранено'){
  let name=preset.name,index=2
  while(await groupStore('count',name)){name=preset.name+' ('+index+')';index++}
  await groupStore('put',preset,name)
- message('Сохранено: '+name)
+ message(label+': '+name)
 }
 async function saveGroup(id){
- try{await persistPreset(captureGroup(project,id))}catch(e){message(e.message||'Группы недоступны')}
+ try{await persistPreset(captureGroup(project,id),'Группа сохранена')}catch(e){message(e.message||'Группы недоступны')}
 }
 async function saveEffectPreset(effect){
  try{
