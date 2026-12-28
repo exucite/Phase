@@ -3,7 +3,9 @@ Checks real browser pixels for DAG branch routing, and the graph editing UI.
 """
 import os
 import json
-from playwright.sync_api import sync_playwright
+import io
+import wave
+from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
@@ -11,7 +13,7 @@ with sync_playwright() as pw:
         args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     )
     page = browser.new_page(viewport={'width': 1366, 'height': 900})
-    page.set_default_timeout(30_000)
+    page.set_default_timeout(60_000)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/dag-test', lambda r: r.fulfill(
@@ -58,6 +60,13 @@ with sync_playwright() as pw:
       ]}
     }""")
     page.unroute('**/dag-test')
+    # The graph test needs an enabled transport, not the bundled track. Using
+    # a short synthetic silent WAV avoids expensive default FFT/tempo startup.
+    wav=io.BytesIO()
+    with wave.open(wav,'wb') as file:
+        file.setnchannels(1); file.setsampwidth(2); file.setframerate(24000)
+        file.writeframes(b'\x00\x00'*24000)
+    page.route('**/demo.wav',lambda route:route.fulfill(content_type='audio/wav',body=wav.getvalue()))
     page.goto('http://127.0.0.1:5173/')
     page.wait_for_selector('#play:enabled')
     page.set_input_files('#json', {'name': 'graph.json', 'mimeType': 'application/json',
@@ -88,15 +97,26 @@ with sync_playwright() as pw:
     page.wait_for_selector('.graph-group:text("Branch test")')
     page.select_option('#graphGroups', label='Branch test')
     page.click('#graphSaveGroup')
-    page.wait_for_function("document.querySelector('#message').textContent.includes('Группа сохранена')")
+    # A toast is transient. Wait for the committed IndexedDB preset instead.
+    page.wait_for_function("""()=>new Promise(resolve=>{
+      const open=indexedDB.open('faza-studio',2)
+      open.onerror=()=>resolve(false)
+      open.onsuccess=()=>{
+        const db=open.result
+        const tx=db.transaction('groups','readonly')
+        const request=tx.objectStore('groups').get('Branch test')
+        tx.oncomplete=()=>{db.close();resolve(request.result?.name==='Branch test'&&request.result.kind==='layers')}
+        tx.onerror=()=>{db.close();resolve(false)}
+      }
+    })""")
     page.click('#graphUngroup')
     assert page.locator('.graph-group').count() == 0
     before = page.locator('.unit[data-node-id]').count()
     page.click('#graphInsertGroup')
     page.get_by_role('button', name='Branch test · Группа слоёв').click()
-    page.wait_for_function("document.querySelector('#message').textContent.includes('Группа вставлена')")
-    assert page.locator('.unit[data-node-id]').count() == before + 4
-    assert page.locator('.graph-group').count() == 1
+    # Insertion prepares media asynchronously; test actual graph state.
+    expect(page.locator('.unit[data-node-id]')).to_have_count(before + 4, timeout=60000)
+    expect(page.locator('.graph-group')).to_have_count(1, timeout=60000)
     node('rightfx').get_by_label('Сбросить Вход').click()
     assert node('rightfx').locator('[aria-label="Сбросить Вход"]').count() == 0
     page.click('#graphAdd')

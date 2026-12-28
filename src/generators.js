@@ -1,5 +1,6 @@
 import {registry} from './registry.js'
 import {cache,shaderLayer} from './resources.js'
+import {drawAudioGenerator} from './audio-visuals.js'
 const {sin,cos,PI}=Math
 const tau=2*PI
 export function hash(i){
@@ -34,9 +35,10 @@ function vortex(c,t,p){
   c.stroke()
  }
 }
-export function draw(c,l,t,p,e){
+export function draw(c,l,t,p,e,features=null){
  c.strokeStyle=c.fillStyle=l.color
  c.lineWidth=1.6
+ if(drawAudioGenerator(c,l,p,features))return
  if(registry.get(l.kind)?.code){
   shaderLayer(c,{...l,code:registry.get(l.kind).code},t,p)
  }else if(l.kind==='type'){

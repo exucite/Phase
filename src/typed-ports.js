@@ -92,6 +92,6 @@ export function evaluateTyped(layers,levels=[]){
 }
 export function compositionOpacity(l,levels){
  if(l.triggerActive===false)return 0
- const extra=l.target==='opacity'?(levels[l.band-1]||0)*l.response/100:0
+ const extra=l.target==='opacity'&&!l.modulations?.opacity?(levels[l.band-1]||0)*l.response/100:0
  return Math.min(1,l.opacity/100+extra)
 }

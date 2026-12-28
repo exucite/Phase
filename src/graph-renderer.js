@@ -3,8 +3,9 @@ import {draw} from './generators.js'
 import {effect,hasEffectControls,effectNeedsMix,blendEffect,mixEffect} from './effects.js'
 import {nodeIndex} from './node-graph.js'
 import {compositionOpacity} from './typed-ports.js'
+import {hasModulations,cachedSpectrum} from './modulation.js'
 
-export const hasGraphLinks=project=>project.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom||hasEffectControls(f)))
+export const hasGraphLinks=project=>project.layers.some(l=>l.outputFrom||l.fx.some(f=>f.inputFrom||f.modulation||hasEffectControls(f)))
 
 // Renderer callers can construct an unsaved layer() directly. The saved model
 // already has durable IDs; assign temporary IDs only for an unlinked chain.
@@ -54,9 +55,9 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
  const index=nodeIndex(project),outputs=new Map()
  if(index.size!==project.layers.reduce((n,l)=>n+1+l.fx.length,0)||[...index.keys()].some(id=>!id))throw Error('Некорректный ID узла графа')
  for(const layer of project.layers)outputs.set(layer.id,layer.outputFrom??layer.fx.at(-1)?.id??layer.id)
- const evaluated=new Map()
+ const evaluated=new Map(),modulated=hasModulations(project),getSpectrum=modulated?cachedSpectrum(time,levels,spectrum):spectrum
  function values(at){
-  if(!evaluated.has(at))evaluated.set(at,new Map(evaluate(project,at,at===time?levels:[]).map(l=>[l.id,l])))
+  if(!evaluated.has(at))evaluated.set(at,new Map(evaluate(project,at,at===time?levels:(modulated?getSpectrum(at):[]),getSpectrum).map(l=>[l.id,l])))
   return evaluated.get(at)
  }
  const live=new Set(),active=new Set(),masks=new Set()
@@ -72,16 +73,16 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
  function free(image){if(image)live.delete(image.slot)}
  function generator(l,at){
   const image=alloc(),c=image.ctx
-  const signal=at===time?levels:spectrum(at)
+  const signal=at===time?levels:getSpectrum(at)
   const e=(signal[l.band-1]||0)*l.response/100
-  const mod=key=>l.target===key?e:0
+  const mod=key=>l.target===key&&!l.modulations?.[key]?e:0
   c.save()
   try{
    c.translate(w*l.x/100,h*l.y/100)
    c.rotate(l.angle*Math.PI/180+mod('angle'))
    const scale=unit*(l.scale/100+mod('scale')*.5+(l.kind==='type'?mod('power')*.3:0))
    c.scale(scale,scale)
-   draw(c,l,at*l.speed/50,l.power/100+mod('power'),e)
+   draw(c,l,at*l.speed/50,l.power/100+mod('power'),l.kind==='shader'&&l.modulations?.power?l.power/100:l.modulations?.[l.target]?0:e,signal.features)
   }finally{c.restore()}
   return image
  }
@@ -95,7 +96,7 @@ export function renderGraph(target,buffers,project,time,levels=[],spectrum=()=>l
   try{
    const l=values(at).get(node.layer.id)
    if(!node.fx)return generator(l,at)
-   const f=evaluateEffect(node.fx,at,at===time?levels:(node.fx.band&&node.fx.response?spectrum(at):[]))
+   const f=evaluateEffect(node.fx,at,at===time?levels:(node.fx.modulation||node.fx.band&&node.fx.response?getSpectrum(at):[]),getSpectrum,project)
    const input=image(node.input,at,past)
    if(f.off||f.mix===0)return input
    const needsMix=effectNeedsMix(f)

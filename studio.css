@@ -466,3 +466,17 @@ time{padding:0;font:13px ui-monospace,monospace;font-variant-numeric:tabular-num
 #toolResults{max-height:46vh;overflow:auto;display:grid;gap:3px}
 #toolResults button{text-align:left;margin:0}
 @media(max-width:600px){header .views .toggle-button{padding:0 6px;font-size:11px}}
+.frequency-picker{display:block;width:100%;height:auto;min-height:110px;margin-top:8px;touch-action:none;border:1px solid #48536b;border-radius:6px;cursor:crosshair}
+.frequency-picker:focus-visible{outline:2px solid #9fb5fb;outline-offset:2px}
+.frequency-status,.frequency-legend{font-size:11px;color:#aeb8cb;margin-top:4px}
+.frequency-status{font-variant-numeric:tabular-nums;color:#d9e3ff}
+#audioModulations{border-top:1px solid var(--border)}
+#audioModulations>p{color:var(--muted);font-size:12px;line-height:1.45}
+#audioModulations>button,#audioModulations>label{width:100%;margin-top:7px}
+.modulation-card{margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#1f2027}
+.modulation-card .row{justify-content:space-between;margin:0 0 7px}
+.modulation-card label{margin:8px 0;font-size:12px}
+.modulation-card label input[type=checkbox]{width:auto;margin:5px 0}
+.modulation-card input[type=number],.modulation-card select{width:100%}
+#rhythmSummary{margin:8px 0;color:var(--muted);font-size:11px}
+#beatMarkers,#onsetMarkers{font-size:11px;margin:3px 4px 0 0}

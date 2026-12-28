@@ -4,6 +4,7 @@ import {draw} from './src/generators.js'
 import {effect} from './src/effects.js'
 import {hasGraphLinks,renderGraph,graphRenderProject,temporalNames,temporalEffect} from './src/graph-renderer.js'
 import {compositionOpacity} from './src/typed-ports.js'
+import {hasModulations,cachedSpectrum} from './src/modulation.js'
 export {generators,effects} from './src/registry.js'
 export {layer,templates} from './src/templates.js'
 export {release,prepare,compile,trimTextures,disposeResources,resourceStats} from './src/resources.js'
@@ -17,16 +18,17 @@ export function renderer(canvas){
   const unit=Math.min(w,h)/1000
   target.fillStyle=project.bg||'#070708'
   target.fillRect(0,0,w,h)
-  const layers=evaluate(project,time,levels)
+  const modulated=hasModulations(project),getSpectrum=modulated?cachedSpectrum(time,levels,spectrum):spectrum
+  const layers=evaluate(project,time,levels,getSpectrum)
   let used=0
   function renderLayer(l,depth=0,at=time,stop=null){
    const index=depth*2
    used=Math.max(used,index+1)
    let c=buffers.get(index,w,h),next
    function source(at){
-    const signal=stop?spectrum(at):levels
+    const signal=stop||(modulated&&at!==time)?getSpectrum(at):levels
     const e=(signal[l.band-1]||0)*l.response/100
-    const mod=key=>l.target===key?e:0
+    const mod=key=>l.target===key&&!l.modulations?.[key]?e:0
     c.clearRect(0,0,w,h)
     c.save()
     try{
@@ -34,7 +36,7 @@ export function renderer(canvas){
      c.rotate(l.angle*PI/180+mod('angle'))
      const scale=unit*(l.scale/100+mod('scale')*.5+(l.kind==='type'?mod('power')*.3:0))
      c.scale(scale,scale)
-     draw(c,l,at*l.speed/50,l.power/100+mod('power'),e)
+     draw(c,l,at*l.speed/50,l.power/100+mod('power'),l.kind==='shader'&&l.modulations?.power?l.power/100:l.modulations?.[l.target]?0:e,signal.features)
     }finally{c.restore()}
    }
    source(at)
@@ -51,7 +53,7 @@ export function renderer(canvas){
      for(let step=1;step<=4;step++){
       const earlier=at-step/60
       if(earlier<0)break
-      const past=evaluate(project,earlier)[index]
+      const past=evaluate(project,earlier,modulated?getSpectrum(earlier):[],getSpectrum)[index]
       const prev=renderLayer(past,depth+1,earlier,fx)
       c.globalAlpha=(fx.value*.0098)**step
       const pad=(1.016**step-1)/2
@@ -63,7 +65,7 @@ export function renderer(canvas){
     if(temporalNames.has(fx.name)){
      if(!stop)temporalEffect(c,fx,at,w,h,earlier=>{
       const index=layers.indexOf(l)
-      const past=evaluate(project,earlier)[index]
+      const past=evaluate(project,earlier,modulated?getSpectrum(earlier):[],getSpectrum)[index]
       return {canvas:renderLayer(past,depth+1,earlier,fx)}
      })
      continue

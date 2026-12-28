@@ -1,4 +1,5 @@
-import {estimate} from './src/tempo.js'
+import {analyzeRhythm,rhythmAt} from './src/tempo.js'
+import {analyzeAudioAsync} from './src/audio-analysis.js'
 export let tempo=null
 const audio=new AudioContext()
 const monitor=audio.createGain()
@@ -6,14 +7,30 @@ monitor.connect(audio.destination)
 export function setVolume(level){
  monitor.gain.setTargetAtTime(level,audio.currentTime,.01)
 }
-let buffer,source,started,offset=0,levels=[],request=0
+let buffer,source,started,offset=0,analysis,request=0,loadAbort
+export let rhythm=null
 export let silent=false
 export let length=15
 export const hasAudio=()=>Boolean(buffer)
 export const playing=()=>Boolean(source)
 export const position=()=>source?Math.min(length,audio.currentTime-started):offset
 export const track=()=>silent?null:buffer
-export const spectrum=t=>silent?[]:levels[Math.floor(t*60)]||[]
+export function spectrum(t,bpmOverride){
+ const active=!silent&&analysis
+ const levels=active?Array.from(analysis.levelsAt(t)):[]
+ const beatInfo=rhythmAt(silent?null:rhythm,t,bpmOverride)
+ const features={...beatInfo,beatIndex:beatInfo.beat,beat:beatInfo.pulse,
+  sampleRate:active?analysis.sampleRate:0,binHz:active?analysis.binHz:0,
+  bandAt:(lo,hi)=>active?analysis.bandAt(t,lo,hi):0,
+  get bins(){return active?analysis.binsAt(t):null},
+  get waveform(){return active?analysis.waveformAt(t):null}}
+ // Keep legacy array shape and JSON comparisons. New modulation/visual tools
+ // lazily obtain detailed analysis only if they need it for this frame.
+ Object.defineProperty(levels,'features',{value:features})
+ return levels
+}
+export function audioInfo(){return {sampleRate:!silent&&analysis?analysis.sampleRate:0,binHz:!silent&&analysis?analysis.binHz:0,frames:!silent&&analysis?analysis.frames:0}}
+
 export function pause(){
  offset=position()
  if(source){
@@ -49,35 +66,23 @@ export function setSilent(value,duration=15){
 }
 export async function load(file){
  const id=++request
- const data=await (file||await fetch(new URL('./demo.wav',import.meta.url))).arrayBuffer()
- const decoded=await audio.decodeAudioData(data)
- if(id!==request)return false
- buffer=decoded
- setSilent(false)
- const pcm=decoded.getChannelData(0)
- const step=decoded.sampleRate/60
- levels=[]
- // Split into adjacent bands with cascaded low-pass stages. Keep the
- // filter state across windows and stop at the input Nyquist frequency.
- const edges=[20,60,250,500,2000,4000,6000,20000].map(f=>1-Math.exp(-2*Math.PI*Math.min(f,decoded.sampleRate/2)/decoded.sampleRate))
- const state=new Float64Array(edges.length)
- const order=[1,-1,6,0,2,3,4,5]
- for(let i=0;i<pcm.length;){
-  const sums=new Float64Array(7)
-  const start=i,end=Math.min(pcm.length,Math.round((levels.length+1)*step))
-  let volume=0
-  for(;i<end;i++){
-   const x=pcm[i]
-   volume+=x*x
-   for(let j=0;j<edges.length;j++){
-    state[j]+=edges[j]*(x-state[j])
-    if(j)sums[j-1]+=(state[j]-state[j-1])**2
-   }
-  }
-  levels.push(order.map(j=>Math.min(1,Math.sqrt((j===-1?volume:sums[j])/(end-start))*(j===-1?3:6))))
- }
- tempo=estimate(levels)
- return true
+ loadAbort?.abort()
+ const controller=loadAbort=new AbortController()
+ try{
+  const data=await (file||await fetch(new URL('./demo.wav',import.meta.url),{signal:controller.signal})).arrayBuffer()
+  const decoded=await audio.decodeAudioData(data)
+  if(id!==request)return false
+  const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i))
+  const next=await analyzeAudioAsync(channels,decoded.sampleRate,{signal:controller.signal})
+  if(id!==request)return false
+  const frames=Array.from({length:next.frames},(_,i)=>next.levels.subarray(i*8,i*8+8))
+  const nextRhythm=analyzeRhythm(frames,60)
+  if(id!==request)return false
+  // Commit an entire track atomically only after successful analysis.
+  pause();buffer=decoded;analysis=next;rhythm=nextRhythm;tempo=nextRhythm.bpm==null?null:Math.round(nextRhythm.bpm)
+  setSilent(false)
+  return true
+ }catch(error){if(controller.signal.aborted||id!==request)return false;throw error}
 }
 export function waveform(canvas,markers=[]){
  const c=canvas.getContext('2d')
@@ -86,18 +91,18 @@ export function waveform(canvas,markers=[]){
  c.clearRect(0,0,width,height)
  // Cache the envelope so playback only redraws the bars and markers.
  if(buffer && !silent && (waveform.source!==buffer || waveform.bars.length!==width)){
-  const pcm=buffer.getChannelData(0)
+  const channelData=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
+  const pcm=channelData[0]
   const bars=new Float32Array(width)
   let max=0
   for(let i=0;i<width;i++){
    const start=Math.floor(i*pcm.length/width)
-   const end=Math.max(start+1,Math.floor((i+1)*pcm.length/width))
+   const end=Math.min(pcm.length,Math.max(start+1,Math.floor((i+1)*pcm.length/width)))
    let peak=0,sum=0
    for(let j=start;j<end;j++){
-    peak=Math.max(peak,Math.abs(pcm[j]))
-    sum+=pcm[j]*pcm[j]
+    for(const channel of channelData){peak=Math.max(peak,Math.abs(channel[j]||0));sum+=(channel[j]||0)**2/channelData.length}
    }
-   bars[i]=peak+Math.sqrt(sum/(end-start))
+   bars[i]=peak+Math.sqrt(sum/Math.max(1,end-start))
    max=Math.max(max,bars[i])
   }
   waveform.source=buffer

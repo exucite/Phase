@@ -2,12 +2,13 @@ import {mountTools} from './src/StudioTools.jsx'
 import {toolbar,layerIcons,inspectorIcons,effectIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
-import {migrate,history,canMask,uid,bands,targets,effectBlends} from './src/project.js'
+import {migrate,history,canMask,uid,bands,targets,effectBlends,modulationParameters,modulationRanges,defaultModulation,maxControlEvents} from './src/project.js'
 import {graph} from './src/graph.js'
 import {pruneGraph,cloneLayer} from './src/node-graph.js'
 import {captureGroup,instantiateGroup} from './src/group-presets.js'
 import {registry} from './src/registry.js'
 import {toolCollections,toolCatalog} from './src/tool-library.js'
+import {mountFrequencyPicker} from './src/audio-visuals.js'
 import {release,trimTextures,disposeResources} from './engine.js'
 import {templates,layer,generators,effects,renderer,prepare,compile} from './engine.js'
 import * as sound from './sound.js'
@@ -18,7 +19,10 @@ toolbar()
 const draw=renderer(art)
 let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
 const edits=history()
-let autosave,simpleMode=false
+let autosave,simpleMode=false,recordingControls=false
+const recordedKeys=new Set(),frequencyPickers=[]
+const tempoOverride=p=>p.bpmMode==='auto'&&!sound.silent&&sound.rhythm?.bpm?undefined:p.bpm
+const spectrumAt=t=>sound.spectrum(t,tempoOverride(project))
 const updateTools=mountTools({
  travel,save,projects,exportProject,graph:toggleGraph,simple:toggleSimple,ratio:changeRatio,transform:toggleTransform,
  rename(name){project.name=name;updateTools({name})},
@@ -59,12 +63,19 @@ document.addEventListener('pointerup',()=>commit())
 document.addEventListener('keyup',()=>commit())
 document.addEventListener('keydown',e=>{
  if(dialog.open||e.target.matches('input,textarea,select'))return
+ if(recordingControls&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat){
+  if(e.code){recordedKeys.add(e.code);recordControl({type:'keyboard',key:e.code,down:true});e.preventDefault();return}
+ }
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();travel(e.shiftKey||e.code==='KeyY')}
   if(e.code==='KeyK'){e.preventDefault();$('#add').click()}
   if(e.code==='KeyS'){e.preventDefault();save()}
  }else if(e.code==='Space'&&e.target===document.body){e.preventDefault();togglePlay()}
 })
+document.addEventListener('keyup',e=>{
+ if(recordingControls&&recordedKeys.has(e.code)){recordedKeys.delete(e.code);recordControl({type:'keyboard',key:e.code,down:false})}
+})
+window.addEventListener('blur',()=>{if(recordingControls)for(const key of [...recordedKeys]){recordedKeys.delete(key);recordControl({type:'keyboard',key,down:false})}})
 window.addEventListener('pagehide',event=>{
  if(event.persisted)return
  draw.dispose()
@@ -166,9 +177,9 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!tempoPanel.hidden){showTempo(false);tempoToggle.focus()}
 })
 const tap=tapTempo()
-const snapped=t=>Math.min(sound.length,quantize(t,project.bpm||sound.tempo||120,project.snap))
+const snapped=t=>{const auto=project.bpmMode==='auto'&&!sound.silent&&sound.rhythm?.bpm;const phase=auto?sound.rhythm.phase:0;return Math.max(0,Math.min(sound.length,quantize(t-phase,auto?sound.rhythm.bpm:project.bpm||sound.tempo||120,project.snap)+phase))}
 function syncTempo(){
- $('#bpm').value=project.bpm||sound.tempo||120
+ $('#bpm').value=project.bpmMode==='auto'&&!sound.silent&&sound.tempo?sound.tempo:project.bpm||sound.tempo||120
  $('#snap').value=project.snap||0
  $('#tempoToggle span').textContent=$('#bpm').value+' BPM'
  $('#markers').replaceChildren()
@@ -181,6 +192,8 @@ function syncTempo(){
   remove.onclick=()=>{project.markers.splice(i,1);refresh()}
   $('#markers').append(go,remove)
  }
+ const result=sound.silent?null:sound.rhythm
+ $('#rhythmSummary').textContent=result?.bpm?`Авто: ${result.bpm} BPM · уверенность ${Math.round(result.confidence*100)}% · атак: ${result.onsets.length}`:result?`Атаки: ${result.onsets.length} · темп не определён`:'Ручной темп / без музыки'
 }
 $('#mark').onclick=()=>{
  project.markers??=[]
@@ -190,18 +203,30 @@ $('#mark').onclick=()=>{
  refresh()
 }
 $('#bpm').onchange=e=>{
- if(e.target.reportValidity()&&e.target.value)project.bpm=+e.target.value
+ if(e.target.reportValidity()&&e.target.value){project.bpm=+e.target.value;project.bpmMode='manual';dirty=true}
  syncTempo()
 }
 $('#snap').onchange=e=>project.snap=+e.target.value
 $('#tap').onclick=()=>{
  const bpm=tap(performance.now())
- if(bpm){project.bpm=bpm;syncTempo();commit()}
+ if(bpm){project.bpm=bpm;project.bpmMode='manual';dirty=true;syncTempo();commit()}
  else message('Нажмите ещё раз в ритм музыки')
+}
+$('#beatMarkers').onclick=()=>{
+ const bpm=project.bpm||sound.tempo||120,step=60/bpm
+ const source=(project.bpm&&project.bpmMode!=='auto')||sound.silent?Array.from({length:Math.min(10000,Math.floor(sound.length/step)+1)},(_,i)=>i*step):sound.rhythm?.beats||[]
+ if(!source.length)return message('Нет определённых ударов. Выберите BPM вручную.')
+ project.markers=[...new Set([...(project.markers||[]),...source.slice(0,10000).map(t=>+t.toFixed(3))])].sort((a,b)=>a-b);refresh()
+}
+$('#onsetMarkers').onclick=()=>{
+ const onsets=sound.silent?[]:sound.rhythm?.onsets||[]
+ if(!onsets.length)return message('Атаки не найдены')
+ project.markers=[...new Set([...(project.markers||[]),...onsets.slice(0,10000).map(t=>+t.toFixed(3))])].sort((a,b)=>a-b);refresh()
 }
 $('#estimate').onclick=()=>{
  if(!sound.tempo||sound.silent)return message('Не удалось определить темп. Нажмите «Настучать»')
  project.bpm=sound.tempo
+ project.bpmMode='auto';dirty=true
  syncTempo()
  commit()
 }
@@ -257,11 +282,58 @@ function paintGraph(){
   $('#nodes').replaceChildren()
   return
  }
- updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum,{addLayer:addGraphLayer,addEffect:addGraphEffect,duplicateGroup,saveGroup,insertGroup})
+ updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),spectrumAt(sound.position()),spectrumAt,{addLayer:addGraphLayer,addEffect:addGraphEffect,duplicateGroup,saveGroup,insertGroup})
 }
 let expanded=false
-let parameter='scale',curve='Linear'
+let parameter='scale',curve='Linear',modParameter='power'
+const openEffectOptions=new Set()
+const sourceNames={band:'Частотная полоса',range:'Произвольная полоса',beat:'Удар / доля',kick:'Бочка (эвристика)',snare:'Малый барабан (эвристика)',hihat:'Хай-хэт (эвристика)',sine:'Синус',triangle:'Треугольник',saw:'Пила',random:'Случайные шаги',noise:'Плавный шум',timer:'Таймер',pointer:'Курсор (запись)',keyboard:'Клавиатура (запись)'}
+function disposeFrequencyPickers(){for(const picker of frequencyPickers.splice(0))picker.dispose()}
+function recordControl(event){
+ const events=project.controlEvents??=[]
+ if(events.length>=maxControlEvents){recordingControls=false;recordedKeys.clear();commit();controls();return message('Лимит записанных событий достигнут')}
+ const time=+sound.position().toFixed(3),last=events.at(-1)
+ if(event.type==='pointer'&&last?.type==='pointer'&&last.time===time){Object.assign(last,event);dirty=true;return}
+ const item={time,...event}
+ if(!last||last.time<=time)events.push(item);else{let at=events.findIndex(x=>x.time>time);events.splice(at,0,item)}
+ dirty=true
+}
+function stopRecording(){if(recordingControls){for(const key of recordedKeys)recordControl({type:'keyboard',key,down:false});recordedKeys.clear();recordingControls=false;commit()}}
+function editModulation(container,config,prefix,param,onRemove){
+ const card=document.createElement('div');card.className='modulation-card';container.append(card)
+ const title=document.createElement('div');title.className='row';const name=document.createElement('strong');name.textContent=modulationParameters[param]||'Интенсивность';title.append(name);const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Удалить модуляцию '+name.textContent);remove.onclick=onRemove;title.append(remove);card.append(title)
+ function field(label,control){const wrap=document.createElement('label');wrap.textContent=label;wrap.append(control);card.append(wrap);return control}
+ const change=()=>{dirty=true;commit()}
+ function select(key,label,values,rebuild=false){const input=document.createElement('select');input.id=prefix+'-'+key;input.setAttribute('aria-label',label+' '+name.textContent);for(const [v,n] of Object.entries(values))input.add(new Option(n,v,false,String(config[key])===v));input.onchange=()=>{config[key]=typeof config[key]==='number'?+input.value:input.value;change();if(rebuild)controls()};return field(label,input)}
+ function number(key,label,min,max,step=1){const input=document.createElement('input');input.type='number';input.id=prefix+'-'+key;input.setAttribute('aria-label',label+' '+name.textContent);input.min=min;input.max=max;input.step=step;input.value=config[key];input.onchange=()=>{let value=Number(input.value);if(!Number.isFinite(value))value=config[key];value=Math.max(min,Math.min(max,value));if(key==='min')value=Math.min(value,config.max);if(key==='max')value=Math.max(value,config.min);if(key==='low')value=Math.min(value,config.high-1);if(key==='high')value=Math.max(value,config.low+1);config[key]=value;input.value=value;change()};return field(label,input)}
+ select('source','Источник',sourceNames,true)
+ if(config.source==='band')select('band','Полоса',Object.fromEntries(bands.slice(1).map((text,i)=>[i+1,text])))
+ if(config.source==='range'){
+  const nyquist=Math.min(24000,(sound.audioInfo().sampleRate||48000)/2)
+  const low=number('low','От, Гц',0,nyquist-1),high=number('high','До, Гц',1,nyquist)
+  const picker=document.createElement('div');picker.id=prefix+'-picker';card.append(picker)
+  const visual=mountFrequencyPicker(picker,{featuresAt:t=>spectrumAt(t).features,position:sound.position,low:config.low,high:config.high,onChange:(a,b)=>{config.low=Math.max(0,Math.min(nyquist-1,a));config.high=Math.max(config.low+1,Math.min(nyquist,b));low.value=config.low;high.value=config.high;change()}})
+  frequencyPickers.push(visual);visual.update()
+  for(const input of [low,high])input.addEventListener('change',()=>{visual.update({low:config.low,high:config.high})})
+ }
+ if(config.source==='beat')select('division','Деление',{'2':'1/2','4':'1/4','8':'1/8','16':'1/16'})
+ if(['sine','triangle','saw','random','noise','timer'].includes(config.source))number('rate','Скорость, Гц',.001,100,.001)
+ if(config.source==='pointer')select('axis','Ось',{x:'X',y:'Y'})
+ if(config.source==='keyboard'){const input=document.createElement('input');input.id=prefix+'-key';input.value=config.key;input.maxLength=64;input.onchange=()=>{config.key=input.value.trim()||'Space';input.value=config.key;change()};field('Код клавиши (Space, KeyA...)',input)}
+ number('sensitivity','Чувствительность, %',0,100);number('attack','Атака, мс',0,60000);number('release','Затухание, мс',0,60000);number('smoothing','Сглаживание, %',0,100)
+ const [min,max]=modulationRanges[param];number('min','Минимум',min,max,.01);number('max','Максимум',min,max,.01)
+ const invert=document.createElement('input');invert.id=prefix+'-invert';invert.type='checkbox';invert.checked=config.invert;invert.onchange=()=>{config.invert=invert.checked;change()};field('Инверсия',invert)
+}
+function audioModulations(panel,l){
+ const section=document.createElement('section');section.id='audioModulations';section.innerHTML='<h2>Модуляция</h2><p>Привяжите параметр к звуку или источнику без музыки.</p><label>Параметр<select id="modParameter">'+options(modulationParameters,modParameter)+'</select></label><button id="addModulation" type="button">+ Модуляция</button>'
+ panel.append(section);section.querySelector('#modParameter').onchange=e=>{modParameter=e.target.value}
+ section.querySelector('#addModulation').onclick=()=>{l.modulations??={};l.modulations[modParameter]??=defaultModulation(modParameter);refresh()}
+ for(const [key,config] of Object.entries(l.modulations||{}))editModulation(section,config,'mod-'+key,key,()=>{delete l.modulations[key];refresh()})
+ const record=document.createElement('button');record.id='recordControls';record.type='button';record.textContent=recordingControls?'Остановить запись управления':'Записать управление';record.setAttribute('aria-pressed',String(recordingControls));record.onclick=()=>{if(recordingControls)stopRecording();else{commit();recordingControls=true;recordedKeys.clear()}controls()};section.append(record)
+ const clear=document.createElement('button');clear.id='clearControlEvents';clear.type='button';clear.textContent='Очистить события ('+(project.controlEvents?.length||0)+')';clear.onclick=()=>{stopRecording();commit();delete project.controlEvents;refresh()};section.append(clear)
+}
 function controls(){
+ disposeFrequencyPickers()
  const l=current()
  const panel=$('#controls')
  panel.innerHTML='<section><h2>Композиция</h2><label>Фон<input id="bg" type="color" value="'+escape(project.bg||'#070708')+'"></label></section>'
@@ -384,7 +456,7 @@ function controls(){
   up.disabled=!i
   up.onclick=()=>{l.fx.splice(i,1);l.fx.splice(i-1,0,f);refresh()}
   remove.onclick=()=>{l.fx.splice(i,1);refresh()}
-  const detail=document.createElement('details');detail.className='effect-options'
+  const detail=document.createElement('details');detail.className='effect-options';detail.open=openEffectOptions.has(f.id);detail.ontoggle=()=>{if(detail.isConnected){if(detail.open)openEffectOptions.add(f.id);else openEffectOptions.delete(f.id)}}
   const summary=document.createElement('summary');summary.textContent='Смешивание, модуляция и ключи';detail.append(summary)
   const field=(title,control)=>{const label=document.createElement('label');label.textContent=title;label.append(control);detail.append(label)}
   const range=(key,title,fallback)=>{const input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.value=f[key]??fallback;input.setAttribute('aria-label',title+' '+f.name);input.oninput=()=>{f[key]=+input.value;dirty=true};input.onchange=()=>commit();field(title,input)}
@@ -401,8 +473,11 @@ function controls(){
   }
   const random=document.createElement('button');random.type='button';random.textContent='Случайная интенсивность';random.onclick=()=>{project.seed=(Math.imul(Number(project.seed)>>>0,1664525)+1013904223)>>>0;f.value=project.seed%101;refresh()};detail.append(random)
   const preset=document.createElement('button');preset.type='button';preset.textContent='Сохранить настройки';preset.onclick=()=>saveEffectPreset(f);detail.append(preset)
+  if(f.modulation)editModulation(detail,f.modulation,'mod-fx-'+f.id,'strength',()=>{delete f.modulation;refresh()})
+  else{const add=document.createElement('button');add.type='button';add.textContent='+ Расширенная модуляция';add.onclick=()=>{openEffectOptions.add(f.id);f.modulation=defaultModulation('strength');refresh()};detail.append(add)}
   item.append(detail);fx.append(item)
  })
+ audioModulations(panel,l)
  panel.querySelectorAll('input[type=range]').forEach(fill)
 }
 function choose(title,items,action){
@@ -514,7 +589,9 @@ function toggleGraph(show){
  paintGraph()
  updateTools({graph:show,simple:false})
 }
+function pointerEvent(e){const bounds=art.getBoundingClientRect();return {type:'pointer',x:Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),y:Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height))}}
 art.onpointerdown=e=>{
+ if(recordingControls){art.setPointerCapture(e.pointerId);recordControl(pointerEvent(e));art.onpointermove=p=>{if(art.hasPointerCapture(p.pointerId))recordControl(pointerEvent(p))};art.onlostpointercapture=null;return}
  const l=current()
  if(!l)return
  const {x,y}=l
@@ -561,7 +638,7 @@ for(const btn of document.querySelectorAll('#transform button')){
 }
 function openProject(p,index=-1){
  const wasSimple=simpleMode
- selectPanel('layers')
+ stopRecording();selectPanel('layers')
  project=migrate(p)
  selected=project.layers.length>1?1:0
  document.querySelectorAll('#templates button').forEach((b,i)=>b.classList.toggle('selected',i===index))
@@ -740,7 +817,7 @@ async function load(file){
   message('Не удалось прочитать аудио. Выберите исправный MP3 или WAV.')
  }finally{
   dirty=true
-  if(request===loading)updateTools({loading:false,silent:sound.silent})
+  if(request===loading){updateTools({loading:false,silent:sound.silent});if(current())controls()}
  }
 }
 load()
@@ -821,16 +898,18 @@ function frame(){
  if(!job&&(dirty||previous!==t||wasPlaying!==sound.playing())){
   dirty=false
   previous=t
-  try{draw(project,t,sound.spectrum(t),sound.spectrum)}
+  const signal=spectrumAt(t)
+  try{draw(project,t,signal,spectrumAt)}
   catch(e){sound.pause();message(e.message)}
   handles()
   const meter=$('.signal i')
   if(meter){
    const layer=current()
    const band=layer.audioFrom?project.layers.find(l=>l.id===layer.audioFrom)?.band:layer.band
-   meter.style.transform='scaleX('+(band?sound.spectrum(t)[band-1]||0:0)+')'
+   meter.style.transform='scaleX('+(band?signal[band-1]||0:0)+')'
   }
-  updateGraph?.(t,sound.spectrum(t),!sound.playing())
+  updateGraph?.(t,signal,!sound.playing())
+  for(const picker of frequencyPickers)picker.update()
   if(previousLength!==sound.length){previousLength=sound.length;ruler()}
   $('#cursor').style.left=100*t/sound.length+'%'
   sound.waveform(wave,project.markers)
@@ -898,7 +977,7 @@ function exportProject(){
   canvas.height=h
   const still=renderer(canvas)
   const time=sound.position()
-  try{still(project,time,sound.spectrum(time),sound.spectrum)}
+  try{still(project,time,spectrumAt(time),spectrumAt)}
   catch(e){alert(e.message);return}
   finally{still.dispose();trimTextures()}
   const type=$('#still').value.toLowerCase()
@@ -927,7 +1006,7 @@ function exportProject(){
     file=await handle.createWritable()
    }
    const blob=await encode(format,sound.track(),from,canvas,(t,progress)=>{
-    render(snapshot,t+from,sound.spectrum(t+from),sound.spectrum)
+    render(snapshot,t+from,sound.spectrum(t+from,tempoOverride(snapshot)),at=>sound.spectrum(at,tempoOverride(snapshot)))
     video.textContent='Подготовка · '+Math.floor(progress*100)+'%'
    },job.signal,duration,file)
    job.signal.throwIfAborted()
