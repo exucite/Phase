@@ -20,10 +20,19 @@ const updateTools=mountTools({
  travel,save,projects,exportProject,graph:toggleGraph,ratio:changeRatio,transform:toggleTransform,
  rename(name){project.name=name;updateTools({name})},
  fullscreen:()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen(),
+ panel:selectPanel,volume:sound.setVolume,
+ focus(focus){
+  $('main').classList.toggle('focused',focus)
+  updateTools({focus})
+ },
  upload:()=>$('#music').click(),mute:toggleMute,play:togglePlay,
  start:()=>sound.seek(0),
  end(){sound.pause();sound.seek(sound.length)}
 })
+function selectPanel(panel){
+ $('main').dataset.panel=panel
+ updateTools({panel})
+}
 function commit(force=false){
  if(!edits.record(project)&&!force)return
  updateTools({undo:edits.undo,redo:edits.redo})
@@ -69,12 +78,19 @@ function message(text){
  $('#message').textContent=text
  notice=setTimeout(()=>$('#message').textContent='',3500)
 }
-document.addEventListener('dragover',e=>e.preventDefault())
+document.addEventListener('dragover',e=>{
+ e.preventDefault()
+ if(!job&&!dialog.open&&e.dataTransfer.types.includes('Files'))$('#dropHint').hidden=false
+})
+document.addEventListener('dragleave',e=>{
+ if(!e.relatedTarget)$('#dropHint').hidden=true
+})
 document.addEventListener('drop',e=>{
+ $('#dropHint').hidden=true
  e.preventDefault()
  if(job||dialog.open)return
  const file=e.dataTransfer.files[0]
- if(file?.type.startsWith('audio/'))load(file)
+ if(file&&(file.type.startsWith('audio/')||/\.(mp3|wav)$/i.test(file.name)))load(file)
  else if(file?.type.startsWith('image/')){
   const reader=new FileReader()
   reader.onload=()=>add(layer('image','#ffffff',{src:reader.result}))
@@ -182,8 +198,12 @@ function refresh(){
   const row=document.createElement('div')
   row.className='layer'+(i===selected?' selected':'')
   row.innerHTML='<i></i><span>'+escape(l.kind==='type'?l.text:generators[l.kind])+'</span><button title="Показать или скрыть">'+(l.hidden?'○':'◉')+'</button><button title="Выше">↑</button><button title="Ниже">↓</button>'
-  row.querySelector('i').style.background=l.color
-  layerIcons(row,l.hidden)
+  row.querySelector('i').style.color=l.color
+  layerIcons(row,l.hidden,l.kind)
+  row.classList.toggle('muted',!!l.hidden)
+  const [,up,down]=row.querySelectorAll('button')
+  up.disabled=i===project.layers.length-1
+  down.disabled=i===0
   row.onclick=e=>{
    const action=[...row.querySelectorAll('button')].indexOf(e.target)
    selected=i
@@ -197,6 +217,7 @@ function refresh(){
     }
    }
    refresh()
+   if(action<0)selectPanel('settings')
   }
   $('#layers').prepend(row)
   row.tabIndex=0
@@ -225,6 +246,11 @@ function controls(){
  panel.innerHTML='<section><h2>Композиция</h2><label>Фон<input id="bg" type="color" value="'+escape(project.bg||'#070708')+'"></label></section>'
  $('#bg').oninput=e=>{project.bg=e.target.value;dirty=true}
  if(!l)return
+ const fill=input=>{
+  const min=Number(input.min)
+  input.style.setProperty('--fill',100*(Number(input.value)-min)/(Number(input.max||100)-min)+'%')
+ }
+ panel.oninput=e=>{if(e.target.type==='range')fill(e.target)}
  const knobNames=registry.get(l.kind).parameters
  const block=document.createElement('section')
  const range=(key,title,max,min=0)=>'<label>'+title+' <output>'+l[key]+'</output><input type="range" min="'+min+'" max="'+max+'" data-key="'+key+'" value="'+l[key]+'"></label>'
@@ -234,7 +260,7 @@ function controls(){
  (l.kind==='type'?'<label>Надпись<input data-key="text" value="'+escape(l.text)+'"></label>':'')+
  (l.kind==='shader'?'<textarea id="code" aria-label="GLSL">'+escape(l.code)+'</textarea><button id="compile">Применить GLSL</button><p id="errors"></p>':'')+
  '<div class="row"><label>Цвет<input data-key="color" type="color" value="'+l.color+'"></label>'+select('blend','Смешивание',{'source-over':'Обычное',screen:'Экран',multiply:'Умножение',lighter:'Сложение',difference:'Разница'})+'</div>'+
- '<div class="row">'+select('band','Сигнал',bands)+select('target','Управляет',targets)+'</div>'+
+ '<div class="reaction"><strong>Реакция на музыку</strong><div class="row">'+select('band','Сигнал',bands)+select('target','Управляет',targets)+'</div><div class="signal" aria-hidden="true"><i></i></div></div>'+
  '<div class="row">'+range('scale','Размер',300,1)+range('angle','Угол',180,-180)+'</div><div class="row">'+range('x','X',100)+range('y','Y',100)+'</div>'+range('opacity','Непрозрачность',100)
  const mask=document.createElement('label')
  mask.textContent='Альфа-маска'
@@ -271,7 +297,7 @@ function controls(){
   if(key==='text'||key==='color')input.onchange=()=>{
    const row=$('#layers').children[project.layers.length-1-selected]
    if(key==='text')row.querySelector('span').textContent=l.text
-   else row.querySelector('i').style.background=l.color
+   else row.querySelector('i').style.color=l.color
   }
  })
  for(const [key,title] of Object.entries(knobNames)){
@@ -338,6 +364,7 @@ function controls(){
   remove.onclick=()=>{l.fx.splice(i,1);refresh()}
   fx.append(item)
  })
+ panel.querySelectorAll('input[type=range]').forEach(fill)
 }
 function choose(title,items,action){
  modal(title,'<input type="search" aria-label="Поиск" placeholder="Поиск">')
@@ -357,6 +384,7 @@ async function add(l){
   l.id=uid()
   await prepare({layers:[l]})
   selected=project.layers.push(l)-1
+  selectPanel('settings')
   refresh()
  }catch(e){message(e.message)}
 }
@@ -424,6 +452,7 @@ for(const btn of document.querySelectorAll('#transform button')){
  }
 }
 function openProject(p,index=-1){
+ selectPanel('layers')
  project=migrate(p)
  selected=project.layers.length>1?1:0
  document.querySelectorAll('#templates button').forEach((b,i)=>b.classList.toggle('selected',i===index))
@@ -445,14 +474,16 @@ const thumbnails=new IntersectionObserver(entries=>{
   thumbnails.unobserve(b)
  }
  release(project)
-},{root:$('#templates')})
+},{root:$('.left')})
 templates.forEach((p,i)=>{
  const b=document.createElement('button')
  const preview=document.createElement('canvas')
  preview.width=300
  preview.height=194
  b.dataset.index=i
- b.append(preview,p.name)
+ const caption=document.createElement('span')
+ caption.textContent=p.name
+ b.append(preview,caption)
  b.onclick=()=>openProject(p,i)
  $('#templates').append(b)
  thumbnails.observe(b)
@@ -530,7 +561,7 @@ $('#json').onchange=async e=>{
  e.target.value=''
 }
 const clock=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
-let loading=0
+let loading=0,trackName=''
 async function load(file){
  const request=++loading
  updateTools({loading:true})
@@ -538,29 +569,39 @@ async function load(file){
  try{
   if(!await sound.load(file))return
   syncTempo()
-  $('#track').textContent=file?.name||'После света.wav'
+  $('#format').hidden=false
+  trackName=file?.name||'После света.wav'
+  $('#track').textContent=$('#track').title=trackName
+  const ext=trackName.split('.').pop().toUpperCase()
+  $('#format').textContent=(/^[A-Z0-9]{2,5}$/.test(ext)?ext:'Аудио')+' · '+clock(Math.round(sound.length))
   updateTools({silent:false})
  }catch{
   if(request!==loading)return
-  $('#track').textContent='Ошибка загрузки'
-  if(!sound.track())sound.setSilent(true)
+  $('#track').textContent=sound.silent?'Без музыки':trackName||'Нет трека'
+  if(!sound.hasAudio())sound.setSilent(true)
+  message('Не удалось прочитать аудио. Выберите исправный MP3 или WAV.')
  }finally{
   dirty=true
   if(request===loading)updateTools({loading:false,silent:sound.silent})
  }
 }
 load()
+$('.trackTitle').onclick=()=>$('#music').click()
 $('#music').onchange=e=>{if(e.target.files[0])load(e.target.files[0]);e.target.value=''}
 function toggleMute(){
  if(sound.silent){
   if(!sound.hasAudio()){ $('#music').click(); return }
   sound.setSilent(false)
+  $('#track').textContent=trackName
+  $('#format').hidden=false
   updateTools({silent:false})
  }else{
   modal('Без музыки','<label>Длительность, с<input type="number" min=".1" step="any" id="duration" value="15" required></label><button type="button" class="hot" id="silent">Применить</button>')
   $('#silent').onclick=()=>{
    if(!$('form').reportValidity())return
    sound.setSilent(true,+$('#duration').value)
+   $('#track').textContent='Без музыки'
+   $('#format').hidden=true
    updateTools({silent:true})
    dialog.close()
    dirty=true
@@ -625,6 +666,12 @@ function frame(){
   try{draw(project,t,sound.spectrum(t),sound.spectrum)}
   catch(e){sound.pause();message(e.message)}
   handles()
+  const meter=$('.signal i')
+  if(meter){
+   const layer=current()
+   const band=layer.audioFrom?project.layers.find(l=>l.id===layer.audioFrom)?.band:layer.band
+   meter.style.transform='scaleX('+(band?sound.spectrum(t)[band-1]||0:0)+')'
+  }
   updateGraph?.(t,sound.spectrum(t),!sound.playing())
   if(previousLength!==sound.length){previousLength=sound.length;ruler()}
   $('#cursor').style.left=100*t/sound.length+'%'

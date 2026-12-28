@@ -6,10 +6,12 @@
 <link rel="icon" href="./src/phase.svg" type="image/svg+xml">
 <link rel="stylesheet" href="studio.css">
 <header></header>
-<main>
+<main data-panel="layers">
+ <div id="mobileTools"></div>
+ <div id="importTrack"></div>
  <aside class="left">
-  <section class="library"><h2>Шаблоны <button id="new">+ Новый</button></h2><div id="templates"></div></section>
-  <section><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
+  <section class="stack"><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
+  <section class="library"><h2>Шаблоны <button id="new" title="Создать пустой макет">+ Новый</button></h2><div id="templates"></div></section>
  </aside>
  <article>
   <div class="bar"></div>
@@ -28,7 +30,7 @@
    </div>
    <div id="markers"></div>
    <div class="tracks">
-    <div class="trackTitle"><span id="track"></span></div>
+    <button class="trackTitle" title="Заменить аудиофайл"><span class="trackMeta"><span id="track" role="status"></span><small id="format"></small></span></button>
     <div class="strip"><div id="ruler"></div><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><div id="cursor"></div></div>
     <div class="keyTitle"><select id="lane" aria-label="Параметр дорожки"></select><button id="insert" title="Добавить ключ">Добавить ключ</button></div>
     <div id="laneKeys"></div>
@@ -36,9 +38,10 @@
   </section>
 </main>
 <dialog><form method="dialog"><div id="body"></div><button id="close" value="cancel">Закрыть</button></form></dialog>
-<input hidden type="file" id="music" accept="audio/*">
+<input hidden type="file" id="music" accept=".mp3,audio/mpeg,audio/mp3,.wav,audio/*">
 <input hidden type="file" id="photo" accept="image/*">
 <input hidden type="file" id="json" accept=".json">
+<div id="dropHint" hidden>Отпустите файл, чтобы загрузить трек или изображение</div>
 <div id="message" role="status"></div>
 <script type="module" src="studio.js"></script>
 </html>

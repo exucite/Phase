@@ -1,6 +1,11 @@
 import {estimate} from './src/tempo.js'
 export let tempo=null
 const audio=new AudioContext()
+const monitor=audio.createGain()
+monitor.connect(audio.destination)
+export function setVolume(level){
+ monitor.gain.setTargetAtTime(level,audio.currentTime,.01)
+}
 let buffer,source,started,offset=0,levels=[],request=0
 export let silent=false
 export let length=15
@@ -31,7 +36,7 @@ export function play(){
  source=audio.createBufferSource()
  source.buffer=buffer||audio.createBuffer(1,1,audio.sampleRate)
  source.loop=silent
- if(!silent)source.connect(audio.destination)
+ if(!silent)source.connect(monitor)
  started=audio.currentTime-offset
  source.onended=()=>{pause();offset=0}
  source.start(0,silent?0:offset,length-offset)

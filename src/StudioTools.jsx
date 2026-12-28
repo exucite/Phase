@@ -1,9 +1,10 @@
+import {Monitor, TrackImport} from './AudioTools.jsx'
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import {createPortal} from 'react-dom'
 import {Button, ButtonGroup, Input, ToggleButton, Tooltip} from '@heroui/react'
 import {
-  Folder, Image, Maximize, Music, Pause, Play, Redo2, Save, Scaling,
+  Folder, Image, Maximize, PanelsTopLeft, Pause, Play, Redo2, Save, Scaling,
   SkipBack, SkipForward, Undo2, Upload, Workflow
 } from 'lucide-react'
 
@@ -54,6 +55,12 @@ function CanvasTools({state, actions}) {
         aria-label="Размер и поворот" isSelected={state.transforming && !state.graph}
         onChange={actions.transform}><Scaling /></ToggleButton>
     </Hint>
+    <Hint text="Скрыть или вернуть панели">
+      <ToggleButton id="focusMode" size="sm" variant="ghost" isIconOnly
+        aria-label="Скрыть панели" isSelected={state.focus} onChange={actions.focus}>
+        <PanelsTopLeft />
+      </ToggleButton>
+    </Hint>
     <Hint text="На весь экран">
       <Button id="full" size="sm" variant="ghost" isIconOnly aria-label="На весь экран"
         onPress={actions.fullscreen}><Maximize /></Button>
@@ -80,19 +87,26 @@ export function mountTools(actions) {
   const bar = document.querySelector('.bar')
   const playback = document.querySelector('#playback')
   const audio = document.querySelector('#audioActions')
-  let state = {name:'', ratio:'4:5', loading:true, graph:false, transforming:false}
+  const mobile = document.querySelector('#mobileTools')
+  const trackImport = document.querySelector('#importTrack')
+  let state = {panel:"layers",focus:false,name:'', ratio:'4:5', loading:true, graph:false, transforming:false}
   return function update(changes) {
     state = {...state, ...changes}
     root.render(<>
       <ProjectTools state={state} actions={actions} />
       {createPortal(<CanvasTools state={state} actions={actions} />, bar)}
       {createPortal(<Playback state={state} actions={actions} />, playback)}
+      {createPortal(<div role="group" aria-label="Инструменты слоя">
+        {[['layers','Слои'],['settings','Настройки'],['library','Шаблоны']].map(([key,title]) =>
+          <ToggleButton key={key} variant="ghost" size="sm" isSelected={state.panel===key}
+            onChange={() => actions.panel(key)}>{title}</ToggleButton>
+        )}
+      </div>,mobile)}
+      {createPortal(<TrackImport loading={state.loading} onUpload={actions.upload} />,trackImport)}
       {createPortal(<>
-        <Button id="upload" size="sm" variant="secondary" onPress={actions.upload}>
-          <Music />Загрузить трек
-        </Button>
+        <Monitor onVolume={actions.volume} disabled={state.loading || state.silent} />
         <Button id="mute" size="sm" variant="outline" isDisabled={state.loading} onPress={actions.mute}>
-          {state.silent ? 'Вернуть звук' : 'Без музыки'}
+          {state.silent ? 'Вернуть трек' : 'Без музыки'}
         </Button>
       </>, audio)}
     </>)

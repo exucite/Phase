@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@base-ui/react": "1.10.0",
     "@heroui/react": "3.2.9",
     "@heroui/styles": "3.2.9",
     "@tailwindcss/vite": "4.3.5",

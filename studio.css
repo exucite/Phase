@@ -139,8 +139,8 @@ h2 button{color:#d8dbe7;padding:5px 8px}
 #templates{max-height:clamp(142px,30vh,380px);padding:3px 4px;gap:14px 10px}
 #templates canvas{aspect-ratio:1.75;object-fit:cover}
 #templates .selected canvas{outline-offset:1px}
-.left section:last-child{padding-inline:10px}
-.left section:last-child h2{padding-inline:6px}
+.left .stack{padding-inline:10px}
+.left .stack h2{padding-inline:6px}
 .layer{min-height:38px;gap:4px;padding:4px 6px}
 .layer button{padding:3px}
 .layer button svg{width:15px}
@@ -238,3 +238,94 @@ dialog p{color:var(--muted);line-height:1.5;margin:12px 0}
 dialog button{min-height:36px}
 #close{background:transparent;border-color:transparent;color:var(--muted)}
 :is(.button,.toggle-button,.input)[data-focus-visible]{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Audio workspace */
+#importTrack{background:var(--surface);padding:14px 14px 0;border-right:1px solid var(--line)}
+.spotlight{position:relative;overflow:hidden;border-radius:10px;border:1px dashed #626c9c;background:#24283a}
+#upload{justify-content:flex-start;height:64px;border-radius:9px;gap:12px;padding:10px 12px;color:#edf0ff;font-size:14px;font-weight:600}
+#upload svg{color:var(--accent);width:20px;height:20px}
+#upload svg:first-child{width:26px;height:26px}
+#upload svg:last-child{margin-left:auto}
+#upload span{text-align:left}
+#upload small{display:block;color:#b5bbd6;font-size:11px;font-weight:400;margin-top:3px}
+.spotlight:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .spotlight:after{content:'';position:absolute;inset:0;background:radial-gradient(130px circle at var(--x) var(--y),#b0c1ff38,transparent);opacity:0;pointer-events:none;transition:opacity .2s}
+ .spotlight:hover:after{opacity:1}
+}
+#dropHint{position:fixed;inset:12px;z-index:10;pointer-events:none;display:grid;place-items:center;padding:32px;text-align:center;border-radius:16px;border:2px dashed var(--accent);background:#121623eb;font-size:18px}
+#message{z-index:5;pointer-events:none}
+#layers:empty:after{content:'Добавьте слой или выберите шаблон';display:block;color:var(--muted);padding:12px 6px}
+.layer{min-height:40px;margin-block:2px;padding:5px 7px;gap:6px;border:1px solid transparent}
+.layer:hover{background:#24252f}
+.layer.selected{border-color:#495478;background:#2c324b;color:#eff1ff}
+.layer i{display:grid;place-items:center;width:26px;height:26px;border-radius:6px;margin:0 3px 0 0;background:#11131bb0}
+.layer.muted :is(i,span){opacity:.42}
+.layer button:disabled{opacity:.23;cursor:default}
+.layer button{color:#b4b8cb}
+#templates button{position:relative;border-radius:8px;isolation:isolate;color:#fff;overflow:hidden}
+#templates canvas{margin:0;aspect-ratio:1.55}
+#templates button.selected{outline:2px solid var(--accent);outline-offset:1px}
+#templates button.selected canvas{outline:none}
+#templates{gap:10px;max-height:none;overflow:visible}
+#templates button span{position:absolute;inset:auto 0 0;text-align:left;background:linear-gradient(transparent,#07070bef);padding:20px 8px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reaction{margin:14px 0 6px;padding:12px 0 5px;border-top:1px solid var(--line)}
+.reaction strong{font-size:13px;font-weight:600}
+.signal{margin-top:12px;background:#303342;border-radius:4px;height:5px;mask:repeating-linear-gradient(90deg,black 0 5px,transparent 5px 7px)}
+.signal i{display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+.trackMeta{min-width:0}
+#track,#format{display:block}
+#format{color:var(--muted);font:11px monospace;margin-top:4px}
+.monitor{display:flex;align-items:center;gap:6px;color:#cbd1ea}
+.monitor span{font:11px monospace;min-width:34px}
+.volume{width:clamp(68px,7vw,125px)}
+.volume[data-disabled]{opacity:.4}
+.volume-control{display:flex;align-items:center;height:32px;touch-action:none;user-select:none;cursor:pointer}
+.volume-track{height:4px;background:#454b60;border-radius:4px;position:relative;flex:1}
+.volume-fill{background:var(--accent);border-radius:4px}
+.volume-thumb{display:block;width:12px;height:12px;background:white;border-radius:100%;box-shadow:0 1px 5px #0005}
+.volume-thumb:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.volume-thumb input{padding:0}
+@media(min-width:951px){
+ main{grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:clamp(234px,20vw,314px) minmax(0,1fr) clamp(276px,22vw,350px)}
+ .left{grid-area:2/1/3/2}
+ article{grid-area:1/2/3/3}
+ .right{grid-area:1/3/3/4}
+ .deck{grid-row:3}
+ main.focused{grid-template-columns:0 1fr 0}
+ .focused :is(aside,#importTrack){display:none}
+}
+@media(max-width:950px){
+ #focusMode{display:none}
+ #importTrack{order:-3;padding:6px 10px;border:0}
+ #upload{height:42px}
+ #upload small{display:inline;margin-left:10px}
+ #upload svg:first-child{width:20px;height:20px}
+ article{grid-template-rows:48px 48svh}
+ #templates{max-height:270px;overflow:auto}
+}
+@media(max-width:620px){
+ .volume{width:108px}
+ #audioActions{width:100%;justify-content:space-between}
+ #upload{font-size:13px}
+ #upload small{font-size:10px}
+ #templates{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #timeline .tempo{justify-content:center}
+}
+.trackTitle{border:0;border-right:1px solid var(--line);border-radius:0;text-align:left;padding-bottom:0}
+#controls input[type=range]{appearance:none;border:0;background:linear-gradient(to right,var(--accent) var(--fill),#444957 var(--fill)) center/100% 4px no-repeat}
+#controls input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;background:#ededff;border-radius:50%;box-shadow:0 1px 5px #0006}
+#controls input[type=range]::-moz-range-thumb{width:12px;height:12px;background:#ededff;border-radius:50%;border:0}
+#mobileTools{display:none}
+@media(max-width:950px){
+ #mobileTools{display:block;position:sticky;top:0;z-index:3;background:var(--background);padding:6px}
+ #mobileTools [role=group]{display:flex;gap:6px}
+ #mobileTools button{flex:1;min-width:0;height:38px;border-radius:7px}
+ #mobileTools [aria-pressed=true]{background:var(--surface-tertiary);color:var(--accent)}
+ main:not([data-panel=layers]) .stack,main:not([data-panel=library]) .library,
+ main:not([data-panel=settings]) .right,main[data-panel=settings] .left{display:none}
+ #templates{max-height:none;overflow:visible}
+ .layer button{padding:9px}
+ .layer{min-height:48px}
+ #controls input[type=range]{height:26px}
+}

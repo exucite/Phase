@@ -1,5 +1,5 @@
 import {createElement,Copy,Trash2,AudioLines,DiamondPlus,Eye,EyeOff,
- ChevronUp,ChevronDown,Layers,LayoutGrid,Plus,Orbit,Flag} from 'lucide'
+ ChevronUp,ChevronDown,Layers,LayoutGrid,Plus,Orbit,Flag,Type,Image,Sparkles,AudioWaveform} from 'lucide'
 
 function icon(node,shape,only=false){
  if(only){
@@ -16,9 +16,11 @@ export function toolbar(){
  icon(document.querySelector('#insert'),DiamondPlus,true)
  icon(document.querySelector('.trackTitle'),AudioLines)
  icon(document.querySelector('.library h2'),LayoutGrid)
- icon(document.querySelector('.left section:last-child h2'),Layers)
+ icon(document.querySelector('.stack h2'),Layers)
 }
-export function layerIcons(row,hidden){
+export function layerIcons(row,hidden,kind){
+ const glyph={type:Type,image:Image,dust:Sparkles,knot:Orbit}[kind]||AudioWaveform
+ icon(row.querySelector('i'),glyph)
  row.querySelectorAll('button').forEach((b,i)=>icon(b,[hidden?EyeOff:Eye,ChevronUp,ChevronDown][i],true))
 }
 export function inspectorIcons(panel){
