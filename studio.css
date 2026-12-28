@@ -511,3 +511,26 @@ time{padding:0;font:13px ui-monospace,monospace;font-variant-numeric:tabular-num
  *,*::before,*::after{scroll-behavior:auto!important}
  :where(button,dialog,[data-slot=sheet-content],[data-slot=sheet-overlay]){transition-duration:0s!important;animation-duration:0s!important}
 }
+
+/* Keep the time scale and the key lane aligned. The gutters reserve the
+   outer halves of the touch targets at t=0 and t=duration. */
+@media (max-width:950px) {
+ main[data-mobile-shell][data-panel=timeline] .tracks {
+  --lane-gutter:calc(var(--phase-target,44px) / 2);
+  grid-template-columns:minmax(0,1fr);
+  min-height:max-content;
+ }
+ main[data-panel=timeline] .tracks :is(.strip,#laneKeys) {
+  margin-inline:var(--lane-gutter);
+ }
+ main[data-panel=timeline] .tracks :is(.trackTitle,.keyTitle) {
+  padding:0 12px;
+  border-inline:0;
+  gap:8px;
+ }
+ main[data-panel=timeline] #cursor {bottom:0}
+ main[data-panel=timeline] #laneKeys button {touch-action:pan-y}
+ main[data-panel=timeline] #ruler {height:44px;align-items:stretch}
+ main[data-panel=timeline] #ruler span {padding-top:12px}
+ main[data-panel=timeline] #lane {min-width:0}
+}

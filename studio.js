@@ -150,9 +150,15 @@ function resize(){
  const k=Math.max(0,Math.min((stage.clientWidth-34)/project.width,(stage.clientHeight-34)/project.height))
  art.style.width=project.width*k+'px'
  art.style.height=project.height*k+'px'
- const scale=Math.min(1,1100/Math.max(project.width,project.height))
- art.width=Math.round(project.width*scale)
- art.height=Math.round(project.height*scale)
+ // Size only the editor preview to the phone display. Exports use separate canvases.
+ const longest=Math.max(project.width,project.height)
+ const pixels=matchMedia('(max-width:950px)').matches
+  ? Math.min(1100,Math.max(360,Math.ceil(longest*k*devicePixelRatio)))
+  : 1100
+ const scale=Math.min(1,pixels/longest)
+ const width=Math.round(project.width*scale),height=Math.round(project.height*scale)
+ if(art.width!==width)art.width=width
+ if(art.height!==height)art.height=height
  dirty=true
 }
 new ResizeObserver(resize).observe(stage)

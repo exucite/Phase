@@ -31,7 +31,7 @@ def pcm_wav(seconds=4,rate=24_000):
 
 
 def route_demo(page):
-    page.route('**/demo.wav',lambda route:route.fulfill(content_type='audio/wav',body=pcm_wav()))
+    page.route('**/demo*.wav',lambda route:route.fulfill(content_type='audio/wav',body=pcm_wav()))
 
 
 def geometry(page,label,strict=True):
@@ -59,7 +59,8 @@ def screenshot(page,label):
 
 def target(page,selector,mobile=True):
     loc=page.locator(selector).first
-    loc.scroll_into_view_if_needed()
+    if not loc.evaluate('e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}'):
+        loc.scroll_into_view_if_needed()
     box=loc.bounding_box()
     assert box,selector
     if mobile and not BASELINE:
@@ -172,6 +173,11 @@ def studio_smoke(page):
     print('Studio Simple/Studio/Graph shared state passed',flush=True)
     panel(page,'Слои');expect(page.locator('.stack')).to_be_visible()
     panel(page,'Таймлайн');expect(page.locator('#wave')).to_be_visible()
+    lane=page.locator('#laneKeys').bounding_box()
+    strip=page.locator('#wave').bounding_box()
+    assert lane and lane['x']>=22 and lane['x']+lane['width']<=page.viewport_size['width']-22
+    assert strip['x']==lane['x'] and strip['width']==lane['width']
+    screenshot(page,'studio-390-timeline')
     box=page.locator('#wave').bounding_box();page.locator('#wave').tap(position={'x':box['width']*.56,'y':box['height']*.5})
     expect(page.locator('time')).to_contain_text('00:02')
     page.locator('#wave').press('ArrowRight')
@@ -226,7 +232,10 @@ def analog_smoke(page,mobile=True):
         target(page,selector,mobile)
     page.locator('#edit').tap() if mobile else page.locator('#edit').click()
     modal_geometry(page,'#titles[open]');input_font(page,'#artist');input_font(page,'#song')
-    page.locator('#artist').fill('QA artist');page.locator('#song').fill('QA song')
+    page.locator('#artist').fill('QA artist')
+    page.locator('#artist').press('Enter')
+    expect(page.locator('#song')).to_be_focused()
+    page.locator('#song').fill('QA song')
     page.locator('#titles button').tap() if mobile else page.locator('#titles button').click()
     expect(page.locator('#titles')).not_to_be_visible()
     page.locator('#edit').tap() if mobile else page.locator('#edit').click()
@@ -244,7 +253,8 @@ def analog_smoke(page,mobile=True):
 
 
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+    # Exercise the CSS fallback on CI without forcing a software WebGL context.
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=['--disable-dev-shm-usage'])
     mobile=browser.new_context(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True,device_scale_factor=1)
     page=mobile.new_page();page.set_default_timeout(60_000);errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
@@ -273,10 +283,17 @@ with sync_playwright() as pw:
     print('Studio viewport geometry passed',flush=True)
     if not BASELINE:studio_smoke(page)
     page.goto(URL+'/analog.html');page.wait_for_selector('#play')
-    for w,h in (MOBILE[0],MOBILE[2]):
+    for w,h in MOBILE:
         page.set_viewport_size(dict(width=w,height=h));page.evaluate('scrollTo(0,0)')
         geometry(page,f'analog-{w}');screenshot(page,f'analog-{w}')
-    if not BASELINE:analog_smoke(page)
+    if not BASELINE:
+        target(page,'#palette').tap()
+        target(page,'#colors button:last-child').tap()
+        expect(page.locator('#colors button:last-child')).to_have_attribute('aria-pressed','true')
+        dial=page.locator('.dial').first
+        dial.press('ArrowUp')
+        expect(page.locator('.dial-value').first).to_have_text(dial.get_attribute('aria-valuenow')+'%')
+        analog_smoke(page)
     print('Analog phone smoke passed',flush=True)
     desktop=browser.new_context(viewport=dict(width=DESKTOP[0],height=DESKTOP[1]),device_scale_factor=1,reduced_motion='reduce')
     dp=desktop.new_page();dp.set_default_timeout(60_000);dp.on('pageerror',lambda e:errors.append(str(e)));route_demo(dp)

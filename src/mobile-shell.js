@@ -13,7 +13,7 @@ export function installMobileShell(actions){
  })
  const breakpoint=matchMedia('(max-width:950px)')
  const viewport=window.visualViewport
- let keyboardOpen=false,frame=0,stableHeight=0,lastWidth=0,lastEditable=null
+ let keyboardOpen=false,visibleHeight=0,frame=0,stableHeight=0,lastWidth=0,lastEditable=null
  const editable=el=>el?.matches('textarea,[contenteditable=true],input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])')
  function update(){
   frame=0
@@ -33,10 +33,10 @@ export function installMobileShell(actions){
   lastWidth=width
   const open=isEditable&&stableHeight-height>100
   if(open)main.dataset.mobileKeyboard='true';else delete main.dataset.mobileKeyboard
-  if(open&&(!keyboardOpen||focused!==lastEditable))requestAnimationFrame(()=>{
+  if(open&&(!keyboardOpen||focused!==lastEditable||height!==visibleHeight))requestAnimationFrame(()=>{
    if(focused===document.activeElement&&editable(focused))focused.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'})
   })
-  keyboardOpen=open;lastEditable=isEditable?focused:null
+  visibleHeight=height;keyboardOpen=open;lastEditable=isEditable?focused:null
  }
  const queue=()=>{if(!frame)frame=requestAnimationFrame(update)}
  breakpoint.addEventListener('change',queue)

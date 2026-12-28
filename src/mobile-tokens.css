@@ -54,6 +54,12 @@ html:root,html:root.dark,html:root.light,html:root[data-theme]{
  --phase-safe-left:env(safe-area-inset-left,0px);
  --phase-safe-right:env(safe-area-inset-right,0px);
  --phase-target:44px;
+ --phase-space-1:4px;
+ --phase-space-2:8px;
+ --phase-gutter:clamp(12px,4vw,18px);
+ --phase-label-size:clamp(13px,3.6vw,15px);
+ --phase-heading-size:clamp(16px,4.5vw,19px);
+ --phase-input-size:16px;
  --phase-radius-sm:6px;
  --phase-radius-md:10px;
  --phase-radius-lg:16px;
@@ -99,6 +105,10 @@ html:root,html:root.dark,html:root.light,html:root[data-theme]{
  color:var(--phase-text);
 }
 @theme inline {
+ --spacing-target:var(--phase-target);
+ --spacing-gutter:var(--phase-gutter);
+ --text-field:var(--phase-input-size);
+ --shadow-panel:var(--phase-shadow);
  --color-background:var(--background);
  --color-foreground:var(--foreground);
  --color-card:var(--card);
@@ -121,7 +131,7 @@ html:root,html:root.dark,html:root.light,html:root[data-theme]{
  --radius-md:var(--phase-radius-md);
  --radius-lg:var(--phase-radius-lg);
 }
-html:root :where(button,select,input,textarea,[tabindex]):focus-visible{
+html:root :where(button,select,input,textarea,a[href],summary,[tabindex]):focus-visible{
  outline:2px solid var(--phase-focus);
  outline-offset:2px;
 }
@@ -133,14 +143,39 @@ html:root :where(button,select,input,textarea,[tabindex]):focus-visible{
  pointer-events:none;
  overflow:hidden;
  border-radius:inherit;
- background-image:linear-gradient(112deg,var(--phase-shader-start),var(--phase-shader-end),var(--phase-shader-start));
+ background-image:linear-gradient(112deg,var(--phase-shader-end),var(--phase-shader-start) 80%);
  background-size:cover;
  background-position:center;
  opacity:.7;
 }
 .phase-shader-accent__snapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .phase-shader-accent__render{position:absolute;inset:0;width:min(256px,100%);height:min(64px,100%);pointer-events:none}
+@media (max-width:950px){
+ html:root body :is(aside,dialog) h2{
+  font-size:var(--phase-heading-size);
+  line-height:1.3;
+  gap:var(--phase-space-2);
+ }
+ html:root body :is(aside,dialog) :is(p,label,summary):not(#nodes *){
+  font-size:var(--phase-label-size);
+  line-height:1.45;
+ }
+ html:root body :is(input:not([type=hidden],[type=range],[type=checkbox],[type=radio]),select,textarea){
+  font-size:var(--phase-input-size);
+  scroll-margin-block:var(--phase-gutter);
+ }
+ html:root :is(dialog,[data-slot=sheet-content],.phase-mobile-command-sheet){
+  padding-inline:max(var(--phase-gutter),var(--phase-safe-left)) max(var(--phase-gutter),var(--phase-safe-right));
+  scroll-padding-block:var(--phase-gutter) calc(var(--phase-gutter) + var(--phase-safe-bottom));
+  box-shadow:var(--phase-shadow);
+ }
+ html:root :is(button,a[href],summary,select){touch-action:manipulation}
+}
 @media (prefers-reduced-motion:reduce){
+ :where(header,aside,dialog,#mobileTools,.deck,[data-slot]) :where(button,svg,input,[data-slot]){
+  transition-duration:0s!important;
+  animation-duration:0s!important;
+ }
  .phase-shader-accent canvas,.phase-shader-accent__render{display:none!important}
  :where([data-slot=sheet-content],[data-slot=sheet-popup],[data-slot=drawer-popup],[data-slot=sheet-backdrop],[data-slot=sheet-overlay],[data-slot=drawer-overlay]){
   transition-duration:0s!important;animation-duration:0s!important
@@ -153,7 +188,7 @@ html:root:is(.light,[data-theme="light"]) :is(header,.deck,.tempo,#save,#upload,
  color:var(--phase-text);
  border-color:var(--phase-border);
 }
-html:root:is(.light,[data-theme="light"]) :is(button:not([data-slot]),input:not([data-slot]),select,textarea):not(#nodes *):not(.hot){
+html:root:is(.light,[data-theme="light"]) :is(button:not([data-slot]),input:not([data-slot],[type=range]),select,textarea):not(#nodes *):not(.hot){
  background:var(--phase-surface-raised);
  border-color:var(--phase-border);
  color:var(--phase-text);
@@ -171,3 +206,10 @@ html:root:is(.light,[data-theme="light"]) #templates button span{background:line
 html:root:is(.light,[data-theme="light"]) :is(header button:not(#export,.toggle-button),.transport button:not(#play),time,.right output){color:var(--phase-text)}
 html:root:is(.light,[data-theme="light"]) :is(header .views .toggle-button:not([aria-pressed=true]),#ruler,.monitor,details summary,#tips,.frequency-status,.frequency-legend){color:var(--phase-text-muted)}
 html:root:is(.light,[data-theme="light"]) [data-slot=tooltip-content]{color:var(--phase-text);background:var(--phase-surface)}
+
+html:root:is(.light,[data-theme="light"]) .layer:not(.selected):hover{background:var(--phase-surface-hover)}
+html:root:is(.light,[data-theme="light"]) #controls input[type=range]{
+ background:linear-gradient(to right,var(--phase-accent) var(--fill),var(--phase-border-strong) var(--fill)) center/100% 4px no-repeat;
+}
+html:root:is(.light,[data-theme="light"]) #controls input[type=range]::-webkit-slider-thumb{background:var(--phase-accent)}
+html:root:is(.light,[data-theme="light"]) #controls input[type=range]::-moz-range-thumb{background:var(--phase-accent)}

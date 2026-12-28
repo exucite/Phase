@@ -18,6 +18,10 @@ function addDial(label,index) {
   box.innerHTML='<div class="dial" tabindex="0" role="slider" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="100"><em></em></div>'+label
   $('.knobs').append(box)
   const dial=box.firstChild
+  const readout=document.createElement('span')
+  readout.className='dial-value'
+  readout.setAttribute('aria-hidden','true')
+  box.append(readout)
   for(let i=-5;i<=5;i++){
     const tick=document.createElement('span')
     tick.style.transform='rotate('+i*24+'deg) translateY(-740%)'
@@ -27,6 +31,8 @@ function addDial(label,index) {
     values[index]=Math.round(clamp(value,100))
     dial.style.setProperty('--angle',values[index]*2.4-120+'deg')
     dial.setAttribute('aria-valuenow',values[index])
+    readout.textContent=values[index]+'%'
+    dial.setAttribute('aria-valuetext',readout.textContent)
     dial.title=label+' · '+values[index]+'%'
   }
   adjust(values[index])
@@ -60,12 +66,20 @@ for(const color of [3,199,280,142,42,335]){
   for(const light of [92,64,43,9]) button.innerHTML+='<u style="background:hsl('+color+' 100% '+light+'%)"></u>'
   $('#colors').append(button)
   button.onclick=()=>{
+    for(const choice of $('#colors').children)choice.setAttribute('aria-pressed',String(choice===button))
+    $('#palette').setAttribute('aria-label','Сменить палитру · '+button.getAttribute('aria-label'))
     hue=color
     $('#palette').innerHTML=button.innerHTML
     $('#colors').hidePopover()
   }
 }
 $('#colors button').click()
+$('#artist').onkeydown=event=>{
+  if(event.key==='Enter'&&!event.isComposing){
+    event.preventDefault()
+    $('#song').focus()
+  }
+}
 $('#edit').onclick=()=>$('#titles').showModal()
 function position(){
   return source ? Math.min(buffer.duration,audio.currentTime-started) : offset
@@ -119,6 +133,7 @@ wave.onkeydown=e=>{
 let loadId=0
 async function load(file){
   const id=++loadId
+  $('#audioError').hidden=true
   $('#upload').textContent='Загрузка…'
   $('#upload').setAttribute('aria-busy','true')
   try{
@@ -142,7 +157,12 @@ async function load(file){
     const max=Math.max(.001,...peaks)
     peaks=peaks.map(x=>x/max)
     wave.setAttribute('aria-valuemax',buffer.duration)
-  }catch{alert('Не удалось открыть аудио. Выберите другой файл.')}
+  }catch{
+    if(id===loadId){
+      $('#audioError').hidden=false
+      $('#audioError').textContent='Не удалось открыть аудио. Выберите другой файл.'
+    }
+  }
   finally{if(id===loadId){$('#upload').textContent='↑ Загрузить трек';$('#upload').removeAttribute('aria-busy')}}
 }
 $('#upload').onclick=()=>$('#file').click()

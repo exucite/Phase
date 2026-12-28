@@ -1,7 +1,7 @@
 // Adapt the native Studio forms in place. The editor owns their event handlers
 // and rebuilds some lists; this module never replaces a control or its state.
 const textInput=new Set(['text','search','number','password','email','tel','url'])
-const rootSelectors='input,select,textarea,button,dialog,#errors,#toolResults,#layers,.layer'
+const rootSelectors='input,select,textarea,button,dialog,#errors,#toolCategories,#toolResults,#layers,.layer'
 function hasName(el){
  return el.hasAttribute('aria-label')||el.hasAttribute('aria-labelledby')||
   (el.labels&&el.labels.length)||el.closest('label')
@@ -34,7 +34,18 @@ function field(el){
   }
  }
  if(el.id==='errors')el.setAttribute('role','status')
+ if(el.id==='toolCategories'){
+  el.setAttribute('role','group')
+  el.setAttribute('aria-label','Категории инструментов')
+ }
  if(el.id==='toolResults'){
+  if(!el.previousElementSibling?.classList.contains('tool-count')){
+   const counter=document.createElement('span')
+   counter.className='tool-count'
+   counter.setAttribute('role','status')
+   el.before(counter)
+   reportMatches(el)
+  }
   el.setAttribute('role','region')
   el.setAttribute('aria-label','Результаты поиска инструментов')
  }
@@ -51,6 +62,14 @@ function field(el){
    else el.removeAttribute('aria-current')
   }
  }
+}
+function reportMatches(results){
+ const counter=results.previousElementSibling
+ if(!counter?.classList.contains('tool-count'))return
+ counter.textContent=results.childElementCount
+  ? 'Найдено: '+results.childElementCount
+  : 'Измените запрос или категорию'
+ results.scrollTop=0
 }
 function adapt(node){
  if(!(node instanceof Element))return
@@ -82,6 +101,9 @@ export function mountMobileControls(){
  document.documentElement.dataset.mobileControls='ready'
  adapt(document.body)
  const observer=new MutationObserver(records=>{
+  // One render may replace all 60 buttons. Update the live count once.
+  const changed=records.find(record=>record.target.id==='toolResults')
+  if(changed)reportMatches(changed.target)
   for(const record of records){
    if(record.target.nodeType===1&&record.target.matches('dialog,#layers,#errors'))field(record.target)
    for(const node of record.addedNodes)adapt(node)
@@ -100,7 +122,7 @@ export function mountMobileControls(){
   if(event.key===' '&&target.matches('.layer[tabindex]')){
    event.preventDefault();target.click()
   }
-  if(event.key==='Enter'&&target.matches('#body input[type=search]:not(#toolSearch)')){
+  if(event.key==='Enter'&&!event.isComposing&&target.matches('#body input[type=search]:not(#toolSearch)')){
    // Match graph search behavior: select the first visible result.
    const button=Array.from(target.closest('#body').children).find(el=>el.matches('button:not([hidden]):not(:disabled)'))
    if(button){event.preventDefault();button.click()}

@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at 50% 20%,#48423d,#191816 85%);min-height:100svh;display:grid;place-items:center;font-family:Arial,sans-serif;color:#191715}
-main{width:min(96vw,139svh,1360px);aspect-ratio:1.47;container-type:inline-size;position:relative;display:grid;grid-template-columns:42% 1fr;gap:3.3%;padding:1.6% 3.2%;padding:min(1.7vw,2.4svh,24px) min(3.2vw,4.6svh,46px);border-radius:1.6vw;background:linear-gradient(115deg,#ece6de,#ccc3b8 50%,#e0d9ce);box-shadow:inset 0 2px 3px white,inset 0 -4px 4px #655b51,0 6px #544c44,0 20px 40px #000b}
+body{margin:0;background:radial-gradient(ellipse at 50% 20%,#48423d,#191816 85%);min-height:100dvh;display:grid;place-items:center;font-family:Arial,sans-serif;color:#191715}
+main{width:min(96vw,139dvh,1360px);aspect-ratio:1.47;container-type:inline-size;position:relative;display:grid;grid-template-columns:42% 1fr;gap:3.3%;padding:1.6% 3.2%;padding:min(1.7vw,2.4dvh,24px) min(3.2vw,4.6dvh,46px);border-radius:1.6vw;background:linear-gradient(115deg,#ece6de,#ccc3b8 50%,#e0d9ce);box-shadow:inset 0 2px 3px white,inset 0 -4px 4px #655b51,0 6px #544c44,0 20px 40px #000b}
 main:after,.dial:after{content:'';position:absolute;inset:0;border-radius:inherit;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.76' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");opacity:.34;mix-blend-mode:multiply;pointer-events:none}
 i{position:absolute;width:1.65cqw;aspect-ratio:1;border-radius:100%;background:linear-gradient(#eee5da,#8b7f70);box-shadow:0 1px 1px white,inset 0 1px 2px white,0 0 2px 1px #201c18;display:grid;place-items:center}
 i:before{content:'✚';font:1.12cqw Arial;text-shadow:0 1px #eee;transform:rotate(12deg)}
@@ -57,7 +57,7 @@ input:not([hidden]){display:block;width:100%;padding:10px;font-size:18px;margin-
 h2,p{margin:0}
 @media(max-aspect-ratio:1/1){
 main{margin:12px auto;width:96vw;grid-template-columns:1fr;aspect-ratio:auto;gap:4vw;padding:4vw 6vw 6vw;border-radius:4vw}
-.screen{height:76svh;max-height:142vw}
+.screen{height:76dvh;max-height:142vw}
 .panel{height:124cqw}
 main{container-type:normal}
 .panel,.screen{container-type:inline-size}
@@ -70,7 +70,7 @@ i{width:3vw}i:before{font-size:2vw}i:nth-child(-n+2){top:1%}i:nth-child(n+3){bot
 #output select:focus-visible{outline:2px solid #b14c08;outline-offset:2px}
 #output :disabled{cursor:default;opacity:.68}
 #format{font:15px/1.35 monospace}
-#output{max-height:94svh}
+#output{max-height:94dvh}
 
 /* The analog instrument keeps its physical finish, but on phones it becomes
    a single-column instrument, not a scaled desktop console. */
@@ -88,12 +88,12 @@ dialog {max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 20px);ov
 dialog form {min-width:0}
 form button,form input,form select {min-height:var(--touch-size)}
 form input[type=range]{padding-inline:0}
-@media (max-width:760px) {
+@media (max-width:760px), (max-height:500px) and (max-width:950px) {
   body {min-height:100dvh;display:block;padding:calc(12px + var(--safe-top)) max(12px,var(--safe-right)) calc(12px + var(--safe-bottom)) max(12px,var(--safe-left));}
   main {width:100%;margin:0 auto;max-width:540px;aspect-ratio:auto;gap:14px;display:grid;grid-template-columns:minmax(0,1fr);padding:12px;border-radius:20px;container-type:normal;box-shadow:inset 0 2px 3px #fff,inset 0 -3px 4px #655b51,0 6px #544c44,0 14px 32px #0008;}
   main:after{opacity:.12;background:none}
   main>i{display:none}
-  .screen {height:min(53dvh,142vw);max-height:none;aspect-ratio:auto;border-radius:12px;padding:6px;container-type:normal;}
+  .screen {height:var(--preview-height);max-height:none;aspect-ratio:auto;border-radius:12px;padding:6px;container-type:normal;}
   #art {inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain;border-radius:8px;}
   #edit{right:12px;top:12px;min-width:44px;min-height:44px;font:22px Arial;border-radius:8px}
   .panel {height:auto;display:contents;container-type:normal}
@@ -137,3 +137,27 @@ form input[type=range]{padding-inline:0}
   #colors button{min-height:44px;}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.dial-value{display:none}
+.export-actions{display:grid;gap:inherit}
+#colors button[aria-pressed=true]{outline:3px solid #8e3c00;outline-offset:3px}
+#audioError{color:#812609;font:600 14px/1.35 Arial}
+@media(min-width:761px) and (min-height:501px){
+  #audioError{position:absolute;z-index:2;bottom:12px;left:5%;max-width:35%;padding:12px;background:#ffe8d5;border-radius:10px}
+}
+@media(max-width:760px), (max-height:500px) and (max-width:950px){
+  :root{--preview-height:min(41dvh,132vw)}
+  .dial-value{display:block;color:#544437;font:600 14px/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+  .control{flex:1}
+  #output{max-height:calc(100dvh - var(--safe-top) - 12px);overscroll-behavior:contain}
+  .export-actions{grid-template-columns:1fr 1fr;gap:8px}
+  .export-actions button{font-size:15px;padding-inline:4px}
+  #record{grid-column:1/-1}
+  #colors:popover-open{inset:auto 0 0;margin:0 auto;width:100%;max-width:none;padding:20px max(16px,var(--safe-right)) calc(20px + var(--safe-bottom)) max(16px,var(--safe-left));border-radius:18px 18px 0 0}
+  #colors button{width:100%;max-width:420px;justify-self:center;justify-content:center;gap:4px}
+  #colors u{width:20%;height:24px;border-radius:5px;margin:0}
+}
+@media(max-width:760px) and (min-height:540px){
+  html{scroll-padding-top:calc(var(--preview-height) + var(--safe-top) + 18px)}
+  .screen{position:sticky;top:calc(var(--safe-top) + 6px);z-index:1;box-shadow:0 0 0 6px #d5ccc1,0 8px 16px #211a1455}
+}

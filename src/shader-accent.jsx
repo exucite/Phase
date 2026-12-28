@@ -4,7 +4,7 @@ import {createRoot} from 'react-dom/client'
 // This is decorative. Never allocate its GPU or load a shader bundle on a
 // constrained device, mobile viewport, reduced-motion mode or hidden page.
 export function canRenderAccent({width=0,coarse=false,reducedMotion=false,saveData=false,memory,cores,webgpu=false,hidden=false}={}){
- return width>=900&&!coarse&&!reducedMotion&&!saveData&&!(Number.isFinite(memory)&&memory<4)&&!(Number.isFinite(cores)&&cores<4)&&webgpu&&!hidden
+ return width>950&&!coarse&&!reducedMotion&&!saveData&&!(Number.isFinite(memory)&&memory<4)&&!(Number.isFinite(cores)&&cores<4)&&webgpu&&!hidden
 }
 function conditions(){
  return canRenderAccent({
@@ -32,6 +32,8 @@ function snapshot(node){
   return copy.toDataURL('image/png')
  }catch{return null}
 }
+// Retain the two tiny snapshots across tab switches, never the WebGPU surfaces.
+const snapshots=new Map()
 export function ShaderAccent(){
  const host=useRef(null)
  const [eligible,setEligible]=useState(false)
@@ -43,7 +45,7 @@ export function ShaderAccent(){
  const paletteRef=useRef('')
  useEffect(()=>{
   let alive=true
-  const media=[matchMedia('(prefers-reduced-motion: reduce)'),matchMedia('(pointer:coarse)'),matchMedia('(min-width:900px)')]
+  const media=[matchMedia('(prefers-reduced-motion: reduce)'),matchMedia('(pointer:coarse)'),matchMedia('(max-width:950px)')]
   const check=()=>{
    if(!alive)return
    const enabled=conditions()
@@ -63,6 +65,8 @@ export function ShaderAccent(){
  useEffect(()=>{
   let active=true
   if(!eligible)return
+  const cached=snapshots.get(palette.join(':'))
+  if(cached){setLoading(false);setImage(cached);return}
   setLoading(true)
   setRenderer(null)
   const start=async()=>{
@@ -71,7 +75,13 @@ export function ShaderAccent(){
     // benchmark; the real shader stays bounded and is immediately snapshotted.
     const adapter=await navigator.gpu.requestAdapter({powerPreference:'low-power'})
     if(!active)return
-    if(!adapter||adapter.info?.isFallbackAdapter||adapter.isFallbackAdapter){setLoading(false);return}
+    const info=adapter?.info
+    const software=/swiftshader|llvmpipe|lavapipe|softpipe|software|basic render driver/i
+    if(!adapter||info?.isFallbackAdapter||adapter.isFallbackAdapter||
+     software.test([info?.architecture,info?.description,info?.device].join(' '))){
+     setLoading(false)
+     return
+    }
     const {AccentRenderer}=await import('./shader-renderer.jsx')
     if(!active)return
     setRenderer(()=>AccentRenderer)
@@ -83,7 +93,11 @@ export function ShaderAccent(){
  },[eligible,palette])
  function stop(value){
   clearTimeout(timer.current)
-  if(value)setImage(value)
+  if(value){
+   if(snapshots.size>=2)snapshots.clear()
+   snapshots.set(palette.join(':'),value)
+   setImage(value)
+  }
   setRenderer(null);setLoading(false)
  }
  const Renderer=renderer

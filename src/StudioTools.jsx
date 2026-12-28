@@ -46,9 +46,9 @@ function ProjectTools({state, actions}) {
     </div>
     <div role="group" aria-label="Рабочая область" className="views">
       <ToggleButton id="simple" size="sm" variant="ghost" isSelected={state.simple} onChange={actions.simple}>Simple</ToggleButton>
-      <ToggleButton id="view" size="sm" variant="ghost" isSelected={!state.graph&&!state.simple}
+      <ToggleButton id="view" aria-label="Холст" size="sm" variant="ghost" isSelected={!state.graph&&!state.simple}
         onChange={() => {actions.graph(false);if(mobileLayout()){actions.focus(false);actions.panel('canvas')}}}><Image />Холст</ToggleButton>
-      <ToggleButton id="graph" size="sm" variant="ghost" isSelected={state.graph}
+      <ToggleButton id="graph" aria-label="Граф" size="sm" variant="ghost" isSelected={state.graph}
         onChange={() => {actions.graph(true);if(mobileLayout()){actions.focus(false);actions.panel('canvas')}}}><Workflow />Граф</ToggleButton>
     </div>
     <div className="canvas-actions"><CanvasTools state={state} actions={actions} /></div>
@@ -66,7 +66,7 @@ function ProjectTools({state, actions}) {
           </Button>
         </Hint>
         <Button id="export" size="sm" isDisabled={state.loading} onPress={actions.exportProject}>
-          <Upload />Экспорт
+          <Upload /><span>Экспорт</span>
         </Button>
       </div>
     </div>
@@ -119,7 +119,22 @@ function MobileNavigation({state,actions}) {
   const panel=key=>{if(state.focus)actions.focus(false);actions.panel(key)}
   // Close the sheet before opening a native project/export dialog so that
   // each modal retains its own focus and Escape handling.
-  const command=(callback,immediate=false)=>()=>{setMore(false);if(immediate)callback();else setTimeout(callback,220)}
+  const pendingCommand=React.useRef(null)
+  const command=callback=>()=>{
+    pendingCommand.current=callback
+    setMore(false)
+  }
+  function finishTransition(open){
+    if(open)return
+    const callback=pendingCommand.current
+    pendingCommand.current=null
+    callback?.()
+  }
+  // Browser fullscreen requests need the original user activation.
+  function fullscreen(){
+    setMore(false)
+    actions.fullscreen()
+  }
   return <nav aria-label="Разделы мобильной студии">
     <ToggleGroup value={state.focus?[]:[state.panel]} onValueChange={value=>value[0]&&panel(value[0])}
       aria-label="Разделы" className="phase-mobile-tabs" variant="default" spacing={1}>
@@ -127,22 +142,27 @@ function MobileNavigation({state,actions}) {
         <Icon aria-hidden="true" data-icon="inline-start"/>{key==='settings'?<><span className="mobile-label-long">{title}</span><span className="mobile-label-short" aria-hidden="true">Правки</span></>:<span>{title}</span>}
       </ToggleGroupItem>)}
     </ToggleGroup>
-    <Sheet open={more} onOpenChange={setMore}>
+    <Sheet open={more} onOpenChange={setMore} onOpenChangeComplete={finishTransition}>
       <SheetTrigger render={<MobileButton id="mobileMore" type="button" variant="ghost" aria-label="Ещё команды"/>}>
         <MoreHorizontal aria-hidden="true" data-icon="inline-start"/><span>Ещё</span>
       </SheetTrigger>
       <SheetContent side="bottom" className="phase-mobile-command-sheet">
         <SheetHeader><SheetTitle>Команды студии</SheetTitle><SheetDescription>Проект, просмотр и история изменений.</SheetDescription></SheetHeader>
         <div className="phase-mobile-command-panel">
-          <MobileButton variant="ghost" onClick={command(()=>actions.focus(!state.focus))}><PanelsTopLeft/>{state.focus?'Вернуть панели':'Режим фокуса'}</MobileButton>
-          <MobileButton variant="ghost" onClick={command(actions.fullscreen,true)}><Maximize/>Полноэкранный просмотр</MobileButton>
-          <MobileButton variant="ghost" disabled={!state.undo} onClick={command(()=>actions.travel(false))}><Undo2/>Отменить действие</MobileButton>
-          <MobileButton variant="ghost" disabled={!state.redo} onClick={command(()=>actions.travel(true))}><Redo2/>Повторить действие</MobileButton>
-          <MobileButton variant="ghost" onClick={command(toggleTheme)}>{theme==='dark'?<Sun/>:<Moon/>}{theme==='dark'?'Светлая тема':'Тёмная тема'}</MobileButton>
-          <MobileButton variant="ghost" onClick={command(actions.projects)}><FolderOpen/>Мои макеты</MobileButton>
-          <MobileButton variant="ghost" onClick={command(actions.save)}><Save/>Сохранить макет</MobileButton>
-          <MobileButton variant="ghost" onClick={command(()=>{panel('library');document.getElementById('toolLibrary')?.click()})}><LayoutTemplate/>Инструменты</MobileButton>
-          <MobileButton variant="ghost" nativeButton={false} render={<a href="analog.html"/>}><AudioLines/>Analog</MobileButton>
+          <div className="phase-command-pair">
+            <MobileButton variant="outline" onClick={command(actions.save)}><Save data-icon="inline-start"/>Сохранить</MobileButton>
+            <MobileButton disabled={state.loading} onClick={command(actions.exportProject)}><Upload data-icon="inline-start"/>Экспорт</MobileButton>
+          </div>
+          <div className="phase-command-pair">
+            <MobileButton variant="ghost" disabled={!state.undo} onClick={command(()=>actions.travel(false))}><Undo2 data-icon="inline-start"/>Отменить</MobileButton>
+            <MobileButton variant="ghost" disabled={!state.redo} onClick={command(()=>actions.travel(true))}><Redo2 data-icon="inline-start"/>Повторить</MobileButton>
+          </div>
+          <MobileButton variant="ghost" onClick={command(actions.projects)}><FolderOpen data-icon="inline-start"/>Мои макеты</MobileButton>
+          <MobileButton variant="ghost" onClick={command(()=>{panel('library');document.getElementById('toolLibrary')?.click()})}><LayoutTemplate data-icon="inline-start"/>Инструменты</MobileButton>
+          <MobileButton variant="ghost" onClick={command(()=>actions.focus(!state.focus))}><PanelsTopLeft data-icon="inline-start"/>{state.focus?'Вернуть панели':'Режим фокуса'}</MobileButton>
+          <MobileButton variant="ghost" onClick={fullscreen}><Maximize data-icon="inline-start"/>Полноэкранный просмотр</MobileButton>
+          <MobileButton variant="ghost" onClick={command(toggleTheme)}>{theme==='dark'?<Sun data-icon="inline-start"/>:<Moon data-icon="inline-start"/>}{theme==='dark'?'Светлая тема':'Тёмная тема'}</MobileButton>
+          <MobileButton variant="ghost" nativeButton={false} render={<a href="analog.html"/>}><AudioLines data-icon="inline-start"/>Analog</MobileButton>
         </div>
       </SheetContent>
     </Sheet>

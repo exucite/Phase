@@ -12,6 +12,14 @@ export function setTheme(theme){
  root.classList.toggle('dark',theme==='dark')
  root.classList.toggle('light',theme==='light')
  root.dataset.theme=theme
+ // Keep browser chrome aligned with Studio even when storage is blocked.
+ let chrome=document.head.querySelector('meta[name="theme-color"]')
+ if(!chrome){
+  chrome=document.createElement('meta')
+  chrome.name='theme-color'
+  document.head.append(chrome)
+ }
+ chrome.content=getComputedStyle(root).getPropertyValue('--phase-surface').trim()
  try{localStorage.setItem(KEY,theme)}catch{}
  window.dispatchEvent(new CustomEvent('phase-theme-change',{detail:theme}))
  return theme

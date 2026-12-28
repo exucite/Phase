@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>ФАЗА — редактор музыкальных визуализаций</title>
 <link rel="stylesheet" href="style.css">
 <main>
@@ -12,8 +12,10 @@
 </section>
 <section class="panel">
 <header><div><strong><a href="./" title="Открыть Studio" style="color:inherit;text-decoration:none">ФАЗА</a></strong><small><a href="./" aria-label="Вернуться в Studio" style="color:inherit"><span class="return-long">← Вернуться в Studio</span><span class="return-short" aria-hidden="true">← Studio</span></a></small></div><aside></aside></header>
+<p id="audioError" role="alert" hidden></p>
 <div class="deck">
 <div class="lcd">
+
 <div class="meta"><time>00:00 / 00:15</time><button id="upload">↑ Загрузить трек</button></div>
 <input type="file" id="file" accept="audio/*" hidden>
 <canvas id="wave" width="1200" height="160" tabindex="0" role="slider" aria-label="Позиция в треке" aria-valuemin="0" aria-valuenow="0"></canvas>
@@ -33,9 +35,9 @@
 </footer>
 </section>
 </main>
-<dialog id="titles" aria-labelledby="titlesHeading"><form method="dialog"><h2 id="titlesHeading">Подпись визуализации</h2><label>Артист<input maxlength="24" id="artist" value="ЛИНИЯ" autocomplete="off" enterkeyhint="next"></label><label>Название<input maxlength="36" id="song" value="После света" autocomplete="off" enterkeyhint="done"></label><button class="on">Готово</button></form></dialog>
+<dialog id="titles" aria-labelledby="titlesHeading"><form method="dialog"><h2 id="titlesHeading">Подпись визуализации</h2><label>Артист<input maxlength="24" id="artist" inputmode="text" value="ЛИНИЯ" autocomplete="off" enterkeyhint="next"></label><label>Название<input maxlength="36" id="song" inputmode="text" value="После света" autocomplete="off" enterkeyhint="done"></label><button class="on">Готово</button></form></dialog>
 <dialog id="output" aria-labelledby="outputHeading"><form method="dialog"><h2 id="outputHeading">Экспорт</h2><label>Начало фрагмента <output id="stamp"></output><input type="range" id="start" min="0" step=".1" value="0"></label>
-<label>Длительность, с<input type="number" step="any" min="0.01" id="duration" required inputmode="decimal" enterkeyhint="done"></label>
+<label>Длительность, с<input type="number" step="any" min="0.01" id="duration" autocomplete="off" required inputmode="decimal" enterkeyhint="done"></label>
 <label>Разрешение видео
   <select id="resolution">
     <option value="720">HD · 720 × 1280</option>
@@ -52,6 +54,6 @@
     <option value="60" selected>60 кадров/с</option>
   </select>
 </label>
-<p id="format" role="status"></p><button class="on" type="button" id="record">Скачать видео</button><button type="button" id="still">Скачать PNG</button><button id="close">Закрыть</button></form></dialog>
+<p id="format" role="status"></p><div class="export-actions"><button class="on" type="button" id="record">Скачать видео</button><button type="button" id="still">Скачать PNG</button><button id="close">Закрыть</button></div></form></dialog>
 <script type="module" src="app.js"></script>
 </html>
