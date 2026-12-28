@@ -4,7 +4,7 @@ import {draw} from './src/generators.js'
 import {effect} from './src/effects.js'
 export {generators,effects} from './src/registry.js'
 export {layer,templates} from './src/templates.js'
-export {release,prepare,compile,trimTextures,disposeResources} from './src/resources.js'
+export {release,prepare,compile,trimTextures,disposeResources,resourceStats} from './src/resources.js'
 const {PI}=Math
 
 export function renderer(canvas){

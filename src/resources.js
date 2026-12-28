@@ -1,20 +1,48 @@
 import {registry} from './registry.js'
+import {GPU_BUDGET,estimateGpuBytes,checkGpuBudget} from './gpu-budget.js'
 export const cache=new Map()
 let gl,program,compiled,buffer
-let texture,mapTexture
+let texture,mapTexture,limits
+let peakBytes=0
 let generation=0
 const programs=new Map()
 
 function forgetGpuResources(){
  programs.clear()
- texture=mapTexture=program=compiled=buffer=null
+ texture=mapTexture=program=compiled=buffer=limits=null
 }
 function contextLost(event){
  event.preventDefault()
  forgetGpuResources()
 }
 function contextRestored(){
+ limits=null
  window.dispatchEvent(new Event('faza-restore'))
+}
+function readLimits(){
+ return limits??={texture:gl.getParameter(gl.MAX_TEXTURE_SIZE),renderbuffer:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),viewport:Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS))}
+}
+function surface(width,height){return {width,height}}
+export function resourceStats(){
+ const active=!!gl&&!gl.isContextLost()
+ const drawing=active?surface(gl.drawingBufferWidth,gl.drawingBufferHeight):null
+ return {estimatedBytes:estimateGpuBytes(drawing,texture,mapTexture),peakBytes,budgetBytes:GPU_BUDGET,
+  textures:Number(!!texture)+Number(!!mapTexture),programs:programs.size,buffers:Number(!!buffer),
+  drawing,limits:active?structuredClone(readLimits()):null}
+}
+function plan(drawing,source,map){
+ return checkGpuBudget({drawing,source,map,limits:readLimits()})
+}
+function recordPeak(){
+ peakBytes=Math.max(peakBytes,estimateGpuBytes(surface(gl.drawingBufferWidth,gl.drawingBufferHeight),texture,mapTexture))
+}
+function resizeDrawingBuffer(w,h){
+ // Shrink first to avoid transient allocation of a larger cross-product.
+ if(gl.canvas.width>w)gl.canvas.width=w
+ if(gl.canvas.height>h)gl.canvas.height=h
+ if(gl.canvas.width!==w)gl.canvas.width=w
+ if(gl.canvas.height!==h)gl.canvas.height=h
+ if(gl.drawingBufferWidth!==w||gl.drawingBufferHeight!==h)throw Error('WebGL не смог выделить буфер кадра. Уменьшите разрешение.')
 }
 function deleteTexture(slot,unit){
  if(!slot)return
@@ -79,6 +107,7 @@ export function disposeResources(){
   gl=null
  }
  forgetGpuResources()
+ peakBytes=0
 }
 export async function prepare(project){
  const current=generation
@@ -94,7 +123,7 @@ export async function prepare(project){
  }
 }
 export function compile(code){
- if(!gl){gl=document.createElement('canvas').getContext('webgl',{preserveDrawingBuffer:true,premultipliedAlpha:false})
+ if(!gl){gl=document.createElement('canvas').getContext('webgl',{preserveDrawingBuffer:true,premultipliedAlpha:false,depth:false,stencil:false,antialias:false})
  if(gl){
    gl.canvas.addEventListener('webglcontextlost',contextLost)
    gl.canvas.addEventListener('webglcontextrestored',contextRestored)
@@ -134,7 +163,15 @@ export function compile(code){
 export function shaderLayer(c,l,t,e){
  compile(l.code)
  const size=Math.max(c.canvas.width,c.canvas.height)
- if(gl.canvas.width!==size||gl.canvas.height!==size)gl.canvas.width=gl.canvas.height=size
+ const drawing=surface(size,size)
+ try{plan(drawing,texture,mapTexture)}catch{
+  // Generator passes sample no textures. Evict cached slots only if the
+  // generator itself fits; otherwise leave the current frame intact.
+  plan(drawing,null,null)
+  trimTextures()
+ }
+ resizeDrawingBuffer(size,size)
+ recordPeak()
  gl.viewport(0,0,size,size)
  const uniform=name=>gl.getUniformLocation(program,name)
  gl.uniform2f(uniform('size'),size,size)
@@ -160,6 +197,8 @@ function uploadTexture(slot,unit,image){
    gl.texSubImage2D(target,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,image)
   }else{
    gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+   const error=gl.getError()
+   if(error!==gl.NO_ERROR)throw Error(`WebGL не смог выделить текстуру (${error}). Уменьшите разрешение.`)
    slot.width=width
    slot.height=height
   }
@@ -172,8 +211,15 @@ function uploadTexture(slot,unit,image){
 export function shaderEffect(c,src,code,t,v,map){
  const {width:w,height:h}=src
  compile(code)
- if(gl.canvas.width!==w)gl.canvas.width=w
- if(gl.canvas.height!==h)gl.canvas.height=h
+ const drawing=surface(w,h)
+ try{plan(drawing,src,map||mapTexture)}catch(error){
+  if(map||!mapTexture)throw error
+  // A disconnected map is only a cache; it must not prevent a valid pass.
+  plan(drawing,src,null)
+  deleteTexture(mapTexture,gl.TEXTURE1)
+  mapTexture=null
+ }
+ resizeDrawingBuffer(w,h)
  gl.viewport(0,0,w,h)
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
@@ -185,6 +231,7 @@ export function shaderEffect(c,src,code,t,v,map){
   finally{gl.activeTexture(gl.TEXTURE0)}
  }
  texture=uploadTexture(texture,gl.TEXTURE0,src)
+ recordPeak()
  gl.uniform2f(gl.getUniformLocation(program,'size'),w,h)
  gl.uniform1f(gl.getUniformLocation(program,'time'),t)
  gl.uniform1f(gl.getUniformLocation(program,'energy'),v)

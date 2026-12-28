@@ -15,7 +15,7 @@ with sync_playwright() as playwright:
     ))
     page.goto("http://127.0.0.1:5173/resource-test")
     page.evaluate("""async () => {
-      const {shaderEffect, release, trimTextures, disposeResources, cache} = await import('/src/resources.js')
+      const {shaderEffect, release, trimTextures, disposeResources, cache, resourceStats} = await import('/src/resources.js')
       const allocations = [], updates = []
       let gl
       function track(method, calls) {
@@ -63,6 +63,12 @@ with sync_playwright() as playwright:
       draw(true, '255,0,0,255')
       const mapTexture = allocations.find(texture => texture !== sourceTexture)
       check(sourceTexture && mapTexture && allocations.length === 2, 'Expected one allocation per texture')
+      const stats = resourceStats()
+      check(stats.textures === 2 && stats.estimatedBytes === 8*6*12 + 5*3*4 && stats.peakBytes >= stats.estimatedBytes, 'Incorrect surface accounting')
+      let rejected = false
+      try { shaderEffect(output, {width:stats.limits.texture+1, height:6}, code, 0, 0, null) }
+      catch (error) { rejected = /WebGL/.test(error.message) }
+      check(rejected && allocations.length === 2 && resourceStats().estimatedBytes === stats.estimatedBytes, 'Reject oversized resources before allocation')
       updates.length = 0
       map.fillStyle = '#0000ff'
       map.fillRect(0, 0, 5, 3)
@@ -91,6 +97,7 @@ with sync_playwright() as playwright:
       const buffer = gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING)
       trimTextures()
       check(gl.canvas.width === 1 && gl.canvas.height === 1, 'Trimming must shrink the drawing buffer')
+      check(resourceStats().estimatedBytes === 8 && resourceStats().textures === 0, 'Trim must update resource accounting')
       check(!gl.isTexture(sourceTexture) && !gl.isTexture(allocations[4]), 'Trimming must release both textures')
       check(gl.isProgram(program) && gl.isBuffer(buffer), 'Trimming must retain reusable programs and geometry')
       draw(true, '255,0,0,255')
@@ -98,6 +105,7 @@ with sync_playwright() as playwright:
       cache.set('test-image', source.canvas)
       disposeResources()
       disposeResources()
+      check(resourceStats().estimatedBytes === 0 && resourceStats().peakBytes === 0 && resourceStats().programs === 0, 'Dispose must clear accounting')
       check(!cache.size && !previousGl.isProgram(program) && !previousGl.isBuffer(buffer) &&
             !previousGl.isTexture(allocations[5]) && !previousGl.isTexture(allocations[6]), 'Incomplete disposal')
       draw(true, '255,0,0,255')
