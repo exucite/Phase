@@ -10,7 +10,7 @@
  <div id="mobileTools"></div>
  <aside class="left">
   <section class="stack"><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
-  <section class="library"><h2>Шаблоны <button id="new" title="Создать пустой макет">+ Новый</button></h2><div id="templates"></div><button id="toolLibrary" type="button">Библиотека инструментов</button></section>
+  <section class="library"><h2>Шаблоны <button id="new" title="Создать пустой макет">+ Новый</button></h2><div id="templates"></div><button id="toolLibrary" type="button">Библиотека инструментов</button><button id="threeLibrary" type="button">3D-объекты</button></section>
  </aside>
  <article>
   <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div></div>
@@ -45,6 +45,8 @@
 <dialog><form method="dialog"><div id="body"></div><button id="close" value="cancel">Закрыть</button></form></dialog>
 <input hidden type="file" id="music" accept=".mp3,audio/mpeg,audio/mp3,.wav,audio/*">
 <input hidden type="file" id="photo" accept="image/*">
+<input hidden type="file" id="threeFiles" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple>
+<input hidden type="file" id="hdriFile" accept=".hdr">
 <input hidden type="file" id="json" accept=".json">
 <div id="dropHint" hidden>Отпустите файл, чтобы загрузить трек или изображение</div>
 <div id="message" role="status"></div>

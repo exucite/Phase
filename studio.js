@@ -11,6 +11,8 @@ import {pruneGraph,cloneLayer} from './src/node-graph.js'
 import {captureGroup,instantiateGroup} from './src/group-presets.js'
 import {registry} from './src/registry.js'
 import {toolCollections,toolCatalog} from './src/tool-library.js'
+import {threeKinds,isThreeKind,threeNumeric,threeMaterials,threeModifiers,threeCameras} from './src/three-model.js'
+import {readModelFiles,readHdrFile} from './src/three-assets.js'
 import {mountFrequencyPicker} from './src/audio-visuals.js'
 import {release,trimTextures,disposeResources} from './engine.js'
 import {templates,layer,generators,effects,renderer,prepare,compile} from './engine.js'
@@ -364,18 +366,20 @@ function editModulation(container,config,prefix,param,onRemove){
  const invert=document.createElement('input');invert.id=prefix+'-invert';invert.type='checkbox';invert.checked=config.invert;invert.onchange=()=>{config.invert=invert.checked;change()};field('Инверсия',invert)
 }
 function audioModulations(panel,l){
- const section=document.createElement('section');section.id='audioModulations';section.innerHTML='<h2>Модуляция</h2><p>Привяжите параметр к звуку или источнику без музыки.</p><label>Параметр<select id="modParameter">'+options(modulationParameters,modParameter)+'</select></label><button id="addModulation" type="button">+ Модуляция</button>'
+ const params=Object.fromEntries(Object.entries(modulationParameters).filter(([id])=>!Object.hasOwn(threeNumeric,id)||isThreeKind(l.kind)));if(!Object.hasOwn(params,modParameter))modParameter='power'
+ const section=document.createElement('section');section.id='audioModulations';section.innerHTML='<h2>Модуляция</h2><p>Привяжите параметр к звуку или источнику без музыки.</p><label>Параметр<select id="modParameter">'+options(params,modParameter)+'</select></label><button id="addModulation" type="button">+ Модуляция</button>'
  panel.append(section);section.querySelector('#modParameter').onchange=e=>{modParameter=e.target.value}
  section.querySelector('#addModulation').onclick=()=>{l.modulations??={};l.modulations[modParameter]??=defaultModulation(modParameter);refresh()}
  for(const [key,config] of Object.entries(l.modulations||{}))editModulation(section,config,'mod-'+key,key,()=>{delete l.modulations[key];refresh()})
  const record=document.createElement('button');record.id='recordControls';record.type='button';record.textContent=recordingControls?'Остановить запись управления':'Записать управление';record.setAttribute('aria-pressed',String(recordingControls));record.onclick=()=>{if(recordingControls)stopRecording();else{commit();recordingControls=true;recordedKeys.clear()}controls()};section.append(record)
  const clear=document.createElement('button');clear.id='clearControlEvents';clear.type='button';clear.textContent='Очистить события ('+(project.controlEvents?.length||0)+')';clear.onclick=()=>{stopRecording();commit();delete project.controlEvents;refresh()};section.append(clear)
 }
+const layerParameters=l=>Object.fromEntries(Object.entries(properties).filter(([id])=>!Object.hasOwn(threeNumeric,id)||isThreeKind(l.kind)))
 function getAnimationTrack(l=current()){
  if(!l)return null
  let owner=animationTarget==='layer'?l:l.fx.find(f=>f.id===animationTarget)
  if(!owner){animationTarget='layer';owner=l}
- const params=owner===l?properties:effectTracks
+ const params=owner===l?layerParameters(l):effectTracks
  if(!Object.hasOwn(params,parameter))parameter=owner===l?'scale':'value'
  const id=l.id+':'+animationTarget+':'+parameter
  const list=()=>owner===l?owner.keys?.[parameter]||[]:parameter==='value'?owner.keys||[]:owner.parameterKeys?.[parameter]||[]
@@ -426,6 +430,29 @@ function paintAnimation(section,l){
  curveEditor=mountCurveEditor($('#keyCurve'),{key:k,next:keys[index+1],onChange:change=>{
   if(setKeyEase(keys,index,change.ease,change.bezier)){curve=change.ease;$('#ease').value=curve;dirty=true;commit();const row=list.children[index]?.querySelector('[data-key-action=select]');if(row)row.textContent=k.time+' с · '+k.value+' · '+change.ease;renderLane()}
  }})
+}
+const materialLabels={original:'Оригинальный материал',chrome:'Chrome',glass:'Glass',liquid:'Liquid Metal',holographic:'Holographic',wireframe:'Wireframe',neon:'Neon',matte:'Matte',iridescent:'Iridescent'}
+const modifierLabels={none:'Нет',noise:'Noise Displacement',twist:'Twist',bend:'Bend',explode:'Explode',audio:'Audio Displacement',morph:'Morphing',subdivide:'Subdivision',vertex:'Vertex Animation'}
+const threeRows=[['Объект',['detail','rotationX','rotationY','rotationZ']],['Материал',['roughness','metalness']],['Модификатор',['modifierAmount','modifierSpeed']],['Камера',['cameraDistance','cameraOrbit','cameraElevation','cameraFov','orbitSpeed','depthOfField','focusDistance']],['Освещение',['lightIntensity','pointIntensity','lightAngle']]]
+const threeExpanded=new Set(['Объект','Материал','Модификатор','Камера','Освещение'])
+function paintThreeControls(anchor,l){
+ const section=document.createElement('section');section.id='threeControls';section.innerHTML='<h2>3D Studio</h2><p>Геометрия · материал · камера · свет</p>';anchor.after(section)
+ function field(parent,label,input){const row=document.createElement('label');row.textContent=label;row.append(input);parent.append(row)}
+ function picker(parent,key,label,items){const input=document.createElement('select');input.id='three-'+key;input.setAttribute('aria-label',label);for(const [v,title] of Object.entries(items))input.add(new Option(title,v,false,l[key]===v));input.onchange=()=>{l[key]=input.value;refresh()};field(parent,label,input)}
+ function number(parent,key){const meta=threeNumeric[key];if(!meta)return;const [label,min,max,step]=meta;const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;input.value=l[key];input.id='three-'+key;input.setAttribute('aria-label',label);const row=document.createElement('label');row.textContent=label;const output=document.createElement('output');output.value=input.value;row.append(output,input);parent.append(row);input.oninput=()=>{l[key]=+input.value;output.value=input.value;dirty=true};input.onchange=()=>{commit();dirty=true;paintGraph()}}
+ for(const [name,keys] of threeRows){
+  const detail=document.createElement('details');detail.className='three-control-group';detail.open=threeExpanded.has(name);const summary=document.createElement('summary');summary.textContent=name;detail.append(summary);detail.ontoggle=()=>{if(detail.isConnected){if(detail.open)threeExpanded.add(name);else threeExpanded.delete(name)}};section.append(detail)
+  if(name==='Объект'&&l.kind==='three-text'){const input=document.createElement('input');input.id='three-text';input.maxLength=80;input.value=l.text;input.setAttribute('aria-label','Текст 3D');input.oninput=()=>{l.text=input.value;dirty=true};input.onchange=refresh;field(detail,'Текст',input)}
+  if(name==='Материал')picker(detail,'material','Материал 3D',Object.fromEntries(threeMaterials.filter(id=>id!=='original'||l.kind==='three-model').map(id=>[id,materialLabels[id]||id])))
+  if(name==='Модификатор')picker(detail,'modifier','Модификатор 3D',Object.fromEntries(threeModifiers.map(id=>[id,modifierLabels[id]||id])))
+  if(name==='Камера')picker(detail,'camera','Проекция камеры',Object.fromEntries(threeCameras.map(id=>[id,id==='perspective'?'Перспективная':'Ортографическая'])))
+  for(const key of keys)number(detail,key)
+  if(name==='Освещение'){
+   const audio=document.createElement('input');audio.type='checkbox';audio.id='three-lightAudio';audio.checked=!!l.lightAudio;audio.onchange=()=>{l.lightAudio=audio.checked;dirty=true;commit()};field(detail,'Реакция света на аудиополосу',audio)
+   const hdr=document.createElement('button');hdr.type='button';hdr.textContent='Импорт HDRI (.hdr)';hdr.id='three-hdri';hdr.onclick=()=>{hdrTarget=l.id;$('#hdriFile').click()};detail.append(hdr)
+   if(l.hdri){const clear=document.createElement('button');clear.type='button';clear.textContent='Вернуть студийное окружение';clear.onclick=()=>{delete l.hdri;refresh()};detail.append(clear)}
+  }
+ }
 }
 function controls(){
  curveEditor?.dispose();curveEditor=null
@@ -513,6 +540,7 @@ function controls(){
  fx.id='effects'
  fx.innerHTML='<h2>Эффекты<button id="addFx">+ Эффект</button></h2>'
  block.after(fx)
+ if(isThreeKind(l.kind))paintThreeControls(block,l)
  const keys=document.createElement('section')
  keys.id='animationInspector';fx.after(keys);paintAnimation(keys,l)
  inspectorIcons(panel)
@@ -569,7 +597,8 @@ async function add(l){
  }catch(e){message(e.message)}
 }
 function addGraphLayer(kind){
- if(kind==='image')$('#photo').click()
+ if(kind==='three-model')$('#threeFiles').click()
+ else if(kind==='image')$('#photo').click()
  else add(layer(kind))
 }
 function addGraphEffect(name){
@@ -579,6 +608,26 @@ function addGraphEffect(name){
  l.fx.push({id:uid(),name,value:45});refresh()
 }
 $('#add').onclick=()=>choose('Добавить слой',generators,addGraphLayer)
+$('#threeLibrary').onclick=()=>choose('3D-объекты',threeKinds,addGraphLayer)
+$('#threeFiles').onchange=async e=>{
+ try{if(e.target.files.length){const model=await readModelFiles(Array.from(e.target.files));await add(layer('three-model','#d0d5e0',{model}))}}
+ catch(error){message(error.message||'Не удалось импортировать 3D-модель')}
+ finally{e.target.value=''}
+}
+let hdrTarget=null
+$('#hdriFile').onchange=async e=>{
+ const id=hdrTarget,original=project
+ try{
+  if(!e.target.files[0]||!id)return
+  const l=project.layers.find(x=>x.id===id);if(!l||!isThreeKind(l.kind))return
+  const hdri=await readHdrFile(e.target.files[0]),candidate={...l,hdri}
+  await prepare({layers:[candidate]})
+  if(project!==original||!project.layers.includes(l)){release(project);return}
+  l.hdri=hdri;refresh();message('HDRI загружено')
+ }catch(error){release(project);message(error.message||'Не удалось импортировать HDRI')}
+ finally{e.target.value='';hdrTarget=null}
+}
+
 $('#photo').onchange=e=>{
  const reader=new FileReader()
  reader.onload=()=>add(layer('image','#ffffff',{src:reader.result}))
@@ -935,7 +984,7 @@ $('#lane').onchange=e=>{
 function renderLane(){
  const l=current(),track=getAnimationTrack(l),select=$('#lane')
  select.replaceChildren()
- for(const [id,title] of Object.entries(properties))select.add(new Option(title,id))
+ for(const [id,title] of Object.entries(l?layerParameters(l):properties))select.add(new Option(title,id))
  if(l)for(const fx of l.fx){const group=document.createElement('optgroup');group.label=fx.name;for(const [id,title] of Object.entries(effectTracks))group.append(new Option(title,'fx:'+fx.id+':'+id));select.append(group)}
  select.value=animationTarget==='layer'?parameter:'fx:'+animationTarget+':'+parameter
  $('#insert').disabled=select.disabled=!l

@@ -1,6 +1,7 @@
 import {evaluateTyped} from './typed-ports.js'
 import {evaluateModulation} from './modulation.js'
-export const properties={power:'Сила',speed:'Скорость',response:'Отклик',scale:'Масштаб',angle:'Угол',opacity:'Непрозрачность',x:'X',y:'Y'}
+import {isThreeKind,threeLabels,threeRanges} from './three-model.js'
+export const properties={power:'Сила',speed:'Скорость',response:'Отклик',scale:'Масштаб',angle:'Угол',opacity:'Непрозрачность',x:'X',y:'Y',...threeLabels}
 const DEFAULT_BEZIER=Object.freeze([.25,.1,.25,1])
 const clamp01=x=>Math.max(0,Math.min(1,x))
 // Solve x(u)=time rather than mistakenly evaluating y(time). A safeguarded
@@ -71,6 +72,11 @@ export function evaluate(p,time,levels=[],spectrum=()=>levels){
   }
   for(const [key,config] of Object.entries(l.modulations||{})){
    if(config&&Object.hasOwn(properties,key))out[key]=evaluateModulation(config,{time,levels,spectrum,events:p.controlEvents||[],seed:p.seed??42})
+  }
+  if(isThreeKind(out.kind))for(const [parameter,[min,max]] of Object.entries(threeRanges)){
+   if(!Number.isFinite(out[parameter]))continue
+   out[parameter]=Math.max(min,Math.min(max,out[parameter]))
+   if(parameter==='detail')out[parameter]=Math.round(out[parameter])
   }
   out.opacity=Math.max(0,Math.min(100,out.opacity))
   return out

@@ -2,6 +2,7 @@ import {properties} from './animation.js'
 import {validateKeyTrack,keyRange,validateLoop} from './keyframes.js'
 import {validateGraph} from './node-graph.js'
 import {validateTyped} from './typed-ports.js'
+import {normalizeThree,threeLabels,threeRanges} from './three-model.js'
 export const version=2
 export const bands=['Выкл.','Бас','Громкость','Верхи','Суббас','Низкая середина','Середина','Верхняя середина','Присутствие']
 import {effectBlends} from './effects.js'
@@ -10,8 +11,8 @@ export const targets={power:'Силой',angle:'Углом',scale:'Масшта�
 export const uid=()=>crypto.randomUUID?.()??crypto.getRandomValues(new Uint32Array(4)).join('-')
 // Additive modulation/control recording fields; absent fields keep legacy behavior.
 export const modulationSources=Object.freeze(['band','range','beat','kick','snare','hihat','sine','triangle','saw','random','noise','timer','pointer','keyboard'])
-export const modulationParameters=Object.freeze({power:'Сила',speed:'Скорость',response:'Реакция',x:'X',y:'Y',scale:'Масштаб',angle:'Угол',opacity:'Непрозрачность'})
-export const modulationRanges=Object.freeze(Object.fromEntries(Object.entries({power:[0,100],speed:[0,100],response:[0,100],x:[0,100],y:[0,100],scale:[1,300],angle:[-180,180],opacity:[0,100],strength:[0,100],value:[0,100]}).map(([id,bounds])=>[id,Object.freeze(bounds)])))
+export const modulationParameters=Object.freeze({power:'Сила',speed:'Скорость',response:'Реакция',x:'X',y:'Y',scale:'Масштаб',angle:'Угол',opacity:'Непрозрачность',...threeLabels})
+export const modulationRanges=Object.freeze(Object.fromEntries(Object.entries({power:[0,100],speed:[0,100],response:[0,100],x:[0,100],y:[0,100],scale:[1,300],angle:[-180,180],opacity:[0,100],strength:[0,100],value:[0,100],...threeRanges}).map(([id,bounds])=>[id,Object.freeze(bounds)])))
 export const maxControlEvents=100000
 const bounded=(value,min,max)=>Number.isFinite(value)&&value>=min&&value<=max
 const plainRecord=obj=>obj!==null&&typeof obj==='object'&&!Array.isArray(obj)&&[null,Object.prototype].includes(Object.getPrototypeOf(obj))
@@ -59,6 +60,10 @@ export function migrate(input){
  if(p.loop!=null)validateLoop(p.loop)
  const ids=new Set()
  for(const l of p.layers){
+  normalizeThree(l)
+  // Geometry links produce these values only in evaluated frames. Never persist them.
+  delete l.geometryKind
+  delete l.geometryModel
   for(const entry of [l,...l.fx]){
    entry.id??=uid()
    if(typeof entry.id!=='string'||!/^[\w-]{1,80}$/.test(entry.id)||ids.has(entry.id))throw Error('Некорректный ID')
@@ -100,7 +105,7 @@ export function migrate(input){
     if(!Object.hasOwn(properties,parameter))throw Error('Параметр ключей слоя')
     // Legacy projects permitted finite key values beyond the editor's range.
     // Preserve them on import; timeline edits may enforce keyRange(parameter).
-    return [parameter,validateKeyTrack(keys)]
+    return [parameter,validateKeyTrack(keys,Object.hasOwn(threeRanges,parameter)?keyRange(parameter):undefined)]
    }))
   }
  }

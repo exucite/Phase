@@ -1,4 +1,6 @@
-// The current engine routes concrete layer parameters, not 3D mesh objects.
+import {isThreeKind} from './three-model.js'
+// Legacy Geometry links route 2D scale/angle. Between 3D layers, route the
+// evaluated source geometry/model bundle while preserving destination transforms.
 export const typedFields=Object.freeze({color:'colorFrom',vector:'vectorFrom',geometry:'geometryFrom',trigger:'triggerFrom'})
 const fields=Object.values(typedFields)
 export const TRIGGER_THRESHOLD=.5
@@ -77,7 +79,12 @@ export function evaluateTyped(layers,levels=[]){
    }
    while(chain.length){
     const dest=chain.pop(),source=map.get(dest[field])
-    if(source)for(const key of keys)dest[key]=source[key]
+    if(source){
+     if(type==='geometry'&&isThreeKind(source.kind)&&isThreeKind(dest.kind)){
+      dest.geometryKind=source.geometryKind??source.kind
+      dest.geometryModel=source.geometryKind?source.geometryModel:source.model
+     }else for(const key of keys)dest[key]=source[key]
+    }
     done.add(dest.id)
    }
   }

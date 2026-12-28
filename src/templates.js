@@ -1,3 +1,4 @@
+import {isThreeKind,defaultThree} from './three-model.js'
 const shaderCode=`precision highp float;
 uniform vec2 size;
 uniform float time, energy;
@@ -11,7 +12,7 @@ void main(){
  gl_FragColor=vec4(tint,v);
 }`
 export function layer(kind,color='#ff6422',extra={}){
- return {kind,color,power:62,speed:44,response:60,x:50,y:50,scale:100,angle:0,opacity:100,blend:'source-over',band:1,target:'power',fx:[],text:'ФАЗА',...kind==='shader'?{code:shaderCode}:{},...extra}
+ return {kind,color,power:62,speed:44,response:60,x:50,y:50,scale:100,angle:0,opacity:100,blend:'source-over',band:1,target:'power',fx:[],text:'ФАЗА',...kind==='shader'?{code:shaderCode}:{},...isThreeKind(kind)?defaultThree(kind):{},...extra}
 }
 const specs=[
  ['Перигей','knot','#ff5e19','Свечение','dust'],

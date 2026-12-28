@@ -1,5 +1,6 @@
 import {registry} from './registry.js'
 import {GPU_BUDGET,estimateGpuBytes,checkGpuBudget} from './gpu-budget.js'
+import {prepareThree,releaseThree,trimThree,disposeThree,threeStats} from './three-renderer.js'
 export const cache=new Map()
 let gl,program,compiled,buffer
 let texture,mapTexture,limits
@@ -28,7 +29,7 @@ export function resourceStats(){
  const drawing=active?surface(gl.drawingBufferWidth,gl.drawingBufferHeight):null
  return {estimatedBytes:estimateGpuBytes(drawing,texture,mapTexture),peakBytes,budgetBytes:GPU_BUDGET,
   textures:Number(!!texture)+Number(!!mapTexture),programs:programs.size,buffers:Number(!!buffer),
-  drawing,limits:active?structuredClone(readLimits()):null}
+  drawing,limits:active?structuredClone(readLimits()):null,three:threeStats()}
 }
 function plan(drawing,source,map){
  return checkGpuBudget({drawing,source,map,limits:readLimits()})
@@ -56,6 +57,7 @@ function shrinkDrawingBuffer(){
  if(gl.canvas.height!==1)gl.canvas.height=1
 }
 export function trimTextures(){
+ trimThree()
  if(!gl||gl.isContextLost())return
  deleteTexture(texture,gl.TEXTURE0)
  deleteTexture(mapTexture,gl.TEXTURE1)
@@ -63,6 +65,7 @@ export function trimTextures(){
  shrinkDrawingBuffer()
 }
 export function release(project){
+ releaseThree(project)
  const images=new Set()
  const needed=new Set()
  let needsTexture=false,needsMap=false
@@ -101,6 +104,7 @@ export function release(project){
 export function disposeResources(){
  generation++
  release({layers:[]})
+ disposeThree()
  if(gl){
   gl.canvas.removeEventListener('webglcontextlost',contextLost)
   gl.canvas.removeEventListener('webglcontextrestored',contextRestored)
@@ -121,6 +125,7 @@ export async function prepare(project){
   }
   if(l.kind==='shader')compile(l.code)
  }
+ if(current===generation)await prepareThree(project)
 }
 export function compile(code){
  if(!gl){gl=document.createElement('canvas').getContext('webgl',{preserveDrawingBuffer:true,premultipliedAlpha:false,depth:false,stencil:false,antialias:false})

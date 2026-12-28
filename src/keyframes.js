@@ -1,8 +1,9 @@
+import {threeRanges} from './three-model.js'
 // Animation model helpers are independent of the renderer and mutate a track
 // only after validating the proposed change. Keys are sorted by exact time.
 export const defaultBezier=Object.freeze([.25,.1,.25,1])
 export const keyEases=Object.freeze(['Linear','Ease In','Ease Out','Ease In Out','Hold','Bounce','Elastic','Cubic Bézier'])
-const ranges=Object.freeze({power:[0,100],speed:[0,100],response:[0,100],x:[0,100],y:[0,100],scale:[1,300],angle:[-180,180],opacity:[0,100],strength:[0,100],value:[0,100],mix:[0,100]})
+const ranges=Object.freeze({power:[0,100],speed:[0,100],response:[0,100],x:[0,100],y:[0,100],scale:[1,300],angle:[-180,180],opacity:[0,100],strength:[0,100],value:[0,100],mix:[0,100],...threeRanges})
 export function keyRange(parameter){return Object.hasOwn(ranges,parameter)?[...ranges[parameter]]:null}
 function bounds(range){
  if(range==null)return null
