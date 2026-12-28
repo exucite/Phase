@@ -45,3 +45,6 @@ for(const [name,kind,color,back,...chain] of [
  layer(back,color,{opacity:22}),layer(kind,color,{fx:chain.map(name=>({name,value:55}))}),
  layer('type','#fff7eb',{text:name,y:86,scale:78,band:0})
 ]})
+
+// Keep the original orbit renderer for previously saved layouts.
+templates[0].layers[1].filaments=true

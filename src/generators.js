@@ -76,19 +76,21 @@ export function draw(c,l,t,p,e){
   }
  }else{
   const knot=l.kind==='knot'
+  const fine=knot&&l.filaments
   const lines=knot?84:62
   const steps=knot?260:120
   c.globalCompositeOperation='lighter'
   for(let i=0;i<lines;i++){
    c.beginPath()
    const s=i/lines
-   c.globalAlpha=.38+.52*sin(s*PI)
+   c.globalAlpha=fine ? .09+.77*hash(i+8)**3 : .38+.52*sin(s*PI)
+   if(fine)c.lineWidth=.85+1.1*hash(i+19)
    for(let j=0;j<=steps;j++){
     const u=j/steps,a=u*tau
     let x,y
     if(knot){
-     const b=3*a+t*.55
-     const r=272+(62+90*p)*cos(b)+100*(s-.5)
+     const b=3*a+t*.55+(fine?(s-.5)*.8+.06*sin(i):0)
+     const r=272+(62+90*p)*cos(b)+(fine?150:100)*(s-.5)
      const X=r*cos(2*a),Y=r*sin(2*a),Z=142*sin(b)+60*sin(s*4+a)
      const tilt=.62+.35*sin(t*.4)
      const z=Y*sin(tilt)+Z*cos(tilt)

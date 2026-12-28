@@ -1,3 +1,4 @@
+import {toolbar,layerIcons,inspectorIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
 import {migrate,history,canMask,uid,bands,targets} from './src/project.js'
@@ -9,6 +10,7 @@ import * as sound from './sound.js'
 import {chooseFormat,encode} from './video.js'
 const $=s=>document.querySelector(s)
 const art=$('#art'),stage=$('#stage'),wave=$('#wave'),dialog=$('dialog')
+toolbar()
 const draw=renderer(art)
 let project=structuredClone(templates[0]),selected=1,dirty=true,job,notice
 const edits=history()
@@ -162,6 +164,7 @@ $('#estimate').onclick=()=>{
  commit()
 }
 function refresh(){
+ renderLane()
  syncTempo()
  for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
  dirty=true
@@ -173,6 +176,7 @@ function refresh(){
   row.className='layer'+(i===selected?' selected':'')
   row.innerHTML='<i></i><span>'+escape(l.kind==='type'?l.text:generators[l.kind])+'</span><button title="Показать или скрыть">'+(l.hidden?'○':'◉')+'</button><button title="Выше">↑</button><button title="Ниже">↓</button>'
   row.querySelector('i').style.background=l.color
+  layerIcons(row,l.hidden)
   row.onclick=e=>{
    const action=[...row.querySelectorAll('button')].indexOf(e.target)
    selected=i
@@ -206,6 +210,7 @@ function paintGraph(){
  }
  updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),sound.spectrum(sound.position()),sound.spectrum)
 }
+let expanded=false
 let parameter='scale',curve='Linear'
 function controls(){
  const l=current()
@@ -218,7 +223,7 @@ function controls(){
  const range=(key,title,max,min=0)=>'<label>'+title+' <output>'+l[key]+'</output><input type="range" min="'+min+'" max="'+max+'" data-key="'+key+'" value="'+l[key]+'"></label>'
  const select=(key,title,values)=>'<label>'+title+'<select data-key="'+key+'">'+options(values,l[key])+'</select></label>'
  block.innerHTML='<h2>'+generators[l.kind]+'<button id="copy">Копия</button><button id="remove">Удалить</button></h2>'+
- '<div class="metal"><h2>ФАЗА <span class="grill"></span></h2><div class="dials"></div></div>'+
+ '<div class="dials"></div>'+
  (l.kind==='type'?'<label>Надпись<input data-key="text" value="'+escape(l.text)+'"></label>':'')+
  (l.kind==='shader'?'<textarea id="code" aria-label="GLSL">'+escape(l.code)+'</textarea><button id="compile">Применить GLSL</button><p id="errors"></p>':'')+
  '<div class="row"><label>Цвет<input data-key="color" type="color" value="'+l.color+'"></label>'+select('blend','Смешивание',{'source-over':'Обычное',screen:'Экран',multiply:'Умножение',lighter:'Сложение',difference:'Разница'})+'</div>'+
@@ -234,7 +239,12 @@ function controls(){
  pick.value=l.mask||''
  pick.onchange=()=>{l.mask=pick.value;refresh()}
  mask.append(pick)
- block.append(mask)
+ const more=document.createElement('details')
+ more.innerHTML='<summary>Положение и маска</summary>'
+ more.open=expanded
+ more.ontoggle=()=>{if(more.isConnected)expanded=more.open}
+ more.append(...Array.from(block.children).slice(-3),mask)
+ block.append(more)
  panel.prepend(block)
  if($('#compile'))$('#compile').onclick=()=>{
   try{compile($('#code').value);l.code=$('#code').value;release(project);commit();dirty=true;$('#errors').textContent='Готово'}
@@ -258,32 +268,24 @@ function controls(){
   }
  })
  for(const [key,title] of Object.entries(knobNames)){
-  const box=document.createElement('div')
-  box.innerHTML='<div class="dial" tabindex="0" role="slider" aria-label="'+title+'" aria-valuemin="0" aria-valuemax="100"><i></i></div>'+title+'<output></output>'
+  const box=document.createElement('label')
+  box.innerHTML=title+'<output></output><input type="range" class="dial" min="0" max="100">'
   $('.dials').append(box)
-  const dial=box.firstChild
-  function set(v){
-   if(key==="response"&&v!==l[key])delete l.numberFrom
-   l[key]=Math.max(0,Math.min(100,Math.round(v)))
-   dial.style.setProperty('--angle',l[key]*2.4-120+'deg')
-   dial.setAttribute('aria-valuenow',l[key])
-   box.lastChild.value=l[key]
+  const dial=box.querySelector('input')
+  dial.value=l[key]
+  dial.setAttribute('aria-label',title)
+  const sync=()=>{
+   dial.setAttribute('aria-valuenow',dial.value)
+   box.querySelector('output').value=dial.value
+  }
+  sync()
+  dial.oninput=()=>{
+   if(key==='response')delete l.numberFrom
+   l[key]=Number(dial.value)
+   sync()
    dirty=true
   }
-  set(l[key])
-  dial.onpointerup=paintGraph
-  dial.onkeyup=paintGraph
-  dial.onpointerdown=e=>{
-   dial.setPointerCapture(e.pointerId)
-   const start=l[key]
-   dial.onpointermove=p=>{if(dial.hasPointerCapture(p.pointerId))set(start+e.clientY-p.clientY+p.clientX-e.clientX)}
-  }
-  dial.onkeydown=e=>{
-   if(e.key.startsWith('Arrow')){
-    e.preventDefault()
-    set(l[key]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1))
-   }
-  }
+  dial.onchange=paintGraph
  }
  const fx=document.createElement('section')
  fx.id='effects'
@@ -292,7 +294,8 @@ function controls(){
  const keys=document.createElement('section')
  keys.innerHTML='<h2>Анимация</h2><label>Параметр<select id="parameter">'+options(properties,parameter)+'</select></label><label>Кривая<select id="ease">'+optionList(Object.keys(easing),curve)+'</select></label><button id="key">Добавить ключ</button>'
  fx.after(keys)
- $('#parameter').onchange=e=>{parameter=e.target.value;controls()}
+ inspectorIcons(panel)
+ $('#parameter').onchange=e=>{parameter=e.target.value;controls();renderLane()}
  $('#ease').onchange=e=>{curve=e.target.value}
  $('#key').onclick=()=>{
   const time=+snapped(sound.position()).toFixed(3)
@@ -572,7 +575,45 @@ wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(snapped
 wave.onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')sound.seek(sound.position()+(e.key==='ArrowRight'?1:-1))
 }
-let previous=-1
+$('#jumpStart').onclick=()=>sound.seek(0)
+$('#jumpEnd').onclick=()=>{sound.pause();sound.seek(sound.length)}
+$('#insert').onclick=()=>$('#key')?.click()
+$('#lane').onchange=e=>{parameter=e.target.value;controls();renderLane()}
+function renderLane(){
+ const layer=current()
+ $('#lane').innerHTML=options(properties,parameter)
+ $('#insert').disabled=$('#lane').disabled=!layer
+ const lane=$('#laneKeys')
+ lane.replaceChildren()
+ for(const k of layer?.keys?.[parameter]||[]){
+  if(k.time>sound.length)continue
+  const key=document.createElement('button')
+  key.style.left=100*k.time/sound.length+'%'
+  key.title=properties[parameter]+' '+k.value+' · '+k.time+' с'
+  key.onclick=()=>{sound.pause();sound.seek(k.time);layer[parameter]=k.value;refresh()}
+  lane.append(key)
+ }
+}
+function ruler(){
+ const count=Math.max(2,Math.floor(wave.clientWidth/90))
+ $('#ruler').replaceChildren()
+ for(let i=0;i<count;i++){
+  const tick=document.createElement('span')
+  const t=sound.length*i/count
+  tick.textContent=sound.length<count*2?t.toFixed(2):clock(t)
+  $('#ruler').append(tick)
+ }
+ renderLane()
+}
+new ResizeObserver(ruler).observe(wave)
+for(const area of [$('#ruler'),$('#laneKeys')]){
+ area.onpointerdown=e=>{
+  if(e.target.closest('button'))return
+  sound.seek(snapped((e.clientX-area.getBoundingClientRect().left)/area.clientWidth*sound.length))
+ }
+}
+let previous=-1,previousLength
+
 function frame(){
  const t=sound.position()
  if(!job&&(dirty||previous!==t||$('#play').textContent!==(sound.playing()?'Ⅱ':'▶'))){
@@ -582,6 +623,8 @@ function frame(){
   catch(e){sound.pause();message(e.message)}
   handles()
   updateGraph?.(t,sound.spectrum(t),!sound.playing())
+  if(previousLength!==sound.length){previousLength=sound.length;ruler()}
+  $('#cursor').style.left=100*t/sound.length+'%'
   sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
   $('#play').textContent=sound.playing()?'Ⅱ':'▶'

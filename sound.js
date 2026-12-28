@@ -76,16 +76,37 @@ export async function load(file){
 }
 export function waveform(canvas,markers=[]){
  const c=canvas.getContext('2d')
- c.clearRect(0,0,1200,100)
- const x=1200*position()/length
- for(let i=0;i<200;i++){
-  const h=silent?3:3+42*(levels[Math.floor(i*levels.length/200)]?.[1]||0)
-  c.fillStyle=i*6<=x?'#ffd090':'#f08b35'
-  c.fillRect(i*6,50-h,3,2*h)
+ const {width,height}=canvas
+ const mid=height/2
+ c.clearRect(0,0,width,height)
+ // Cache the envelope so playback only redraws the bars and markers.
+ if(buffer && !silent && (waveform.source!==buffer || waveform.bars.length!==width)){
+  const pcm=buffer.getChannelData(0)
+  const bars=new Float32Array(width)
+  let max=0
+  for(let i=0;i<width;i++){
+   const start=Math.floor(i*pcm.length/width)
+   const end=Math.max(start+1,Math.floor((i+1)*pcm.length/width))
+   let peak=0,sum=0
+   for(let j=start;j<end;j++){
+    peak=Math.max(peak,Math.abs(pcm[j]))
+    sum+=pcm[j]*pcm[j]
+   }
+   bars[i]=peak+Math.sqrt(sum/(end-start))
+   max=Math.max(max,bars[i])
+  }
+  waveform.source=buffer
+  waveform.bars=bars
+  waveform.max=max||1
  }
- c.fillStyle='#77d9ff'
- for(const t of markers)c.fillRect(1200*t/length,0,3,100)
- c.fillStyle='#ffefca'
- c.fillRect(x,0,3,100)
+ const x=width*position()/length
+ const bars=buffer && !silent ? waveform.bars : null
+ c.fillStyle='#d3d4ff'
+ for(let i=0;i<width;i++){
+  if(i===Math.floor(x))c.fillStyle='#aaa8f8'
+  const h=bars?1+(mid-3)*(bars[i]/waveform.max)**0.72:1
+  c.fillRect(i,mid-h,1,2*h)
+ }
+ c.fillStyle='#ffbe63'
+ for(const t of markers)c.fillRect(Math.min(width-2,Math.round(width*t/length)),0,2,height)
 }
-

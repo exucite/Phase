@@ -13,7 +13,7 @@
 </header>
 <main>
  <aside class="left">
-  <section class="library"><h2>Макеты <button id="new">+ Новый</button></h2><div id="templates"></div></section>
+  <section class="library"><h2>Шаблоны <button id="new">+ Новый</button></h2><div id="templates"></div></section>
   <section><h2>Слои <button id="add">+ Слой</button></h2><div id="layers"></div></section>
  </aside>
  <article>
@@ -22,16 +22,26 @@
    <button id="transformMode" aria-pressed="false" title="Размер и поворот">⤢</button><button id="full" title="Во весь экран">На весь экран</button>
   </div>
   <div id="stage"><canvas id="art"></canvas><div id="transform" hidden><button id="rotate" aria-label="Поворот">↻</button><button id="scale" aria-label="Масштаб">⤢</button></div><div id="nodes" hidden></div></div>
-  <section class="deck"><div id="tips" hidden><button id="smaller" aria-label="Уменьшить">−</button><output id="zoomValue"></output><button id="larger" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="align">Выровнять</button><p>Выберите выход и вход одного цвета. Перемещайте узлы за заголовок.</p></div>
-   <div class="bar"><button id="upload">↑ Загрузить трек</button><span id="track"></span><button id="mute">Без музыки</button></div>
-   <details id="timeline"><summary>Ритм и маркеры</summary>
-<div class="tempo"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap">Tap</button>
-<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
-<button id="mark">+ Маркер</button></div><div id="markers"></div></details>
-   <div class="player"><button id="play" aria-label="Воспроизвести">▶</button><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><time></time></div>
-  </section>
  </article>
  <aside class="right"><div id="controls"></div></aside>
+  <section class="deck"><div id="tips" hidden><button id="smaller" aria-label="Уменьшить">−</button><output id="zoomValue"></output><button id="larger" aria-label="Увеличить">+</button><button id="fit">Вписать</button><button id="align">Выровнять</button><p>Выберите выход и вход одного цвета. Перемещайте узлы за заголовок.</p></div>
+
+   <div class="transport">
+    <button id="jumpStart" title="В начало">В начало</button><button id="play" aria-label="Воспроизвести">▶</button><button id="jumpEnd" title="В конец">В конец</button>
+    <time></time>
+    <div id="timeline"><div class="tempo"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap">Tap</button>
+<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
+<button id="mark">+ Маркер</button></div></div>
+    <button id="upload">Загрузить трек</button><button id="mute">Без музыки</button>
+   </div>
+   <div id="markers"></div>
+   <div class="tracks">
+    <div class="trackTitle"><span id="track"></span></div>
+    <div class="strip"><div id="ruler"></div><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><div id="cursor"></div></div>
+    <div class="keyTitle"><select id="lane" aria-label="Параметр дорожки"></select><button id="insert" title="Добавить ключ">Добавить ключ</button></div>
+    <div id="laneKeys"></div>
+   </div>
+  </section>
 </main>
 <dialog><form method="dialog"><div id="body"></div><button id="close" value="cancel">Закрыть</button></form></dialog>
 <input hidden type="file" id="music" accept="audio/*">

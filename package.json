@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "lucide": "^0.468.0",
     "mp4-muxer": "^5.2.2",
     "vite": "^6.4.6",
     "webm-muxer": "^5.1.4"
