@@ -5,6 +5,8 @@ import {effect} from './src/effects.js'
 import {hasGraphLinks,renderGraph,graphRenderProject,temporalNames,temporalEffect} from './src/graph-renderer.js'
 import {compositionOpacity} from './src/typed-ports.js'
 import {hasModulations,cachedSpectrum} from './src/modulation.js'
+import {loopFrame} from './src/loop.js'
+export {loopFrame,loopDuration,seamDifference} from './src/loop.js'
 export {generators,effects} from './src/registry.js'
 export {layer,templates} from './src/templates.js'
 export {release,prepare,compile,trimTextures,disposeResources,resourceStats} from './src/resources.js'
@@ -100,21 +102,50 @@ export function renderer(canvas){
   }
   buffers.trim(used)
  }
- function render(...args){
-  try{if(hasGraphLinks(args[0]))renderGraph(target,buffers,graphRenderProject(args[0]),...args.slice(1))
-   else frame(...args)}
-  catch(error){
+ let headCanvas,headRender
+ function releaseHead(){
+  if(headRender)headRender.dispose()
+  if(headCanvas)headCanvas.width=0
+  headRender=headCanvas=null
+ }
+ function raw(project,time,levels,spectrum,preview){
+  if(preview)renderGraph(target,buffers,project,time,levels,spectrum,preview)
+  else if(hasGraphLinks(project))renderGraph(target,buffers,graphRenderProject(project),time,levels,spectrum)
+  else frame(project,time,levels,spectrum)
+ }
+ function renderLoop(project,time,levels=[],spectrum=()=>levels,preview=null){
+  try{
+   const plan=loopFrame(project.loop,time)
+   // Preserve the caller's exact array (including non-enumerable features)
+   // for the original frame; re-query the same spectrum only when remapped.
+   const signal=plan.time===time?levels:spectrum(plan.time)??levels
+   raw(project,plan.time,signal,spectrum,preview)
+   if(!plan.weight||!canvas.width||!canvas.height){releaseHead();return}
+   if(!headCanvas){
+    headCanvas=document.createElement('canvas')
+    headRender=renderer(headCanvas)
+   }
+   if(headCanvas.width!==canvas.width)headCanvas.width=canvas.width
+   if(headCanvas.height!==canvas.height)headCanvas.height=canvas.height
+   const headProject={...project,loop:null}
+   const headLevels=plan.headTime===plan.time?signal:spectrum(plan.headTime)??levels
+   if(preview?.layer)headRender.renderLayer(headProject,preview.id,plan.headTime,headLevels,spectrum)
+   else if(preview)headRender.renderNode(headProject,preview.id,plan.headTime,headLevels,spectrum)
+   else headRender(headProject,plan.headTime,headLevels,spectrum)
+   target.save()
+   try{
+    target.globalCompositeOperation='source-over'
+    target.globalAlpha=plan.weight
+    target.drawImage(headCanvas,0,0)
+   }finally{target.restore()}
+  }catch(error){
    // A nested draw may have thrown between save() and restore().
-   buffers.trim()
-   throw error
+   buffers.trim();releaseHead();throw error
   }
  }
- function graphPreview(project,id,time,levels,spectrum,layer){
-  try{renderGraph(target,buffers,project,time,levels,spectrum,{id,layer})}
-  catch(error){buffers.trim();throw error}
- }
- render.renderNode=(p,id,t,levels,spectrum)=>graphPreview(p,id,t,levels,spectrum,false)
- render.renderLayer=(p,id,t,levels,spectrum)=>graphPreview(p,id,t,levels,spectrum,true)
- render.dispose=()=>buffers.trim()
+ function render(project,time,levels,spectrum){renderLoop(project,time,levels,spectrum)}
+ render.renderNode=(p,id,t,levels,spectrum)=>renderLoop(p,t,levels,spectrum,{id,layer:false})
+ render.renderLayer=(p,id,t,levels,spectrum)=>renderLoop(p,t,levels,spectrum,{id,layer:true})
+ render.dispose=()=>{buffers.trim();releaseHead()}
  return render
 }

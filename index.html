@@ -30,13 +30,13 @@
      <div class="tempo" id="tempoPanel" hidden>
       <strong>Темп и привязка</strong><div class="tempo-entry"><input id="bpm" type="number" aria-label="BPM" min="30" max="300"><span>BPM</span><button id="estimate">Авто</button><button id="tap" title="Нажимайте в ритм музыки">Настучать</button></div>
 <label>Сетка<select id="snap" aria-label="Привязка"><option value="0">Без сетки</option><option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option></select>
-</label><p id="rhythmSummary"></p><button id="beatMarkers" type="button">Маркеры долей</button><button id="onsetMarkers" type="button">Маркеры атак</button></div></div>
+</label><p id="rhythmSummary"></p><button id="beatMarkers" type="button">Маркеры долей</button><button id="onsetMarkers" type="button">Маркеры атак</button><details id="loopControls"><summary>Бесшовный визуальный цикл</summary><label><input id="loopEnabled" type="checkbox"> Включить цикл</label><div class="row"><label>Начало, с<input id="loopStart" type="number" min="0" step="0.001"></label><label>Конец, с<input id="loopEnd" type="number" min="0" step="0.001"></label></div><div class="row"><button id="loopSetStart" type="button">Начало здесь</button><button id="loopSetEnd" type="button">Конец здесь</button></div><label>Переход, с<input id="loopBlend" type="number" min="0" step="0.01"></label><div class="row"><button id="loopApply" type="button">Применить цикл</button><button id="loopCheck" type="button">Проверить стык</button></div><p id="loopStatus" role="status"></p></details></div></div>
     <div id="audioActions"></div></div>
    </div>
    <div id="markers"></div>
    <div class="tracks">
     <button class="trackTitle" title="Заменить аудиофайл"><span class="trackMeta"><span id="track" role="status"></span><small id="format"></small></span></button>
-    <div class="strip"><div id="ruler"></div><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><div id="cursor"></div></div>
+    <div class="strip"><div id="ruler"></div><canvas id="wave" width="1200" height="100" tabindex="0" aria-label="Перемотка"></canvas><div id="loopRegion" hidden></div><div id="cursor"></div></div>
     <div class="keyTitle"><select id="lane" aria-label="Параметр дорожки"></select><button id="insert" title="Добавить ключ">Добавить ключ</button></div>
     <div id="laneKeys"></div>
    </div>

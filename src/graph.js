@@ -264,9 +264,10 @@ export function graph(root,p,selected,change,select,notify,time,levels,spectrum,
    const bounds=el.getBoundingClientRect(),clip=root.getBoundingClientRect()
    if(!bounds.width||!bounds.height||bounds.bottom<clip.top||bounds.top>clip.bottom||bounds.right<clip.left||bounds.left>clip.right)return
    try{
-    if(layerOutput&&draw.renderLayer)draw.renderLayer(p,layerOutput,t,bands,spectrum)
-    else if(nodeId&&draw.renderNode)draw.renderNode(p,nodeId,t,bands,spectrum)
-    else draw({...p,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},t,bands,spectrum)
+    const renderProject=options.renderProject?.(p)||p
+    if(layerOutput&&draw.renderLayer)draw.renderLayer(renderProject,layerOutput,t,bands,spectrum)
+    else if(nodeId&&draw.renderNode)draw.renderNode(renderProject,nodeId,t,bands,spectrum)
+    else draw({...renderProject,layers:l?p.layers.map(x=>x===l?{...l,hidden:false,fx}:{...x,hidden:true}):p.layers},t,bands,spectrum)
    }
    catch{canvas.title='Нет WebGL'}
   })

@@ -1,0 +1,17 @@
+.curve-editor{display:grid;gap:7px;padding:8px;margin:6px 0;border:1px solid #49526a;border-radius:8px;background:#1a1e29}
+.curve-editor__label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
+.curve-editor__label select{min-width:0;max-width:60%;font-size:12px}
+.curve-editor__legend,.curve-editor__help{font-size:10px;line-height:1.4;margin:0;color:#b1bbd1;font-variant-numeric:tabular-nums}
+.curve-editor__plot{display:block;width:100%;height:auto;max-height:270px;overflow:visible;background:#141720;border-radius:5px;touch-action:none;user-select:none}
+.curve-editor__grid line{stroke:#3a4356;stroke-width:.7}
+.curve-editor__grid line.curve-editor__baseline{stroke:#697caa;stroke-width:1}
+.curve-editor__grid text{fill:#abb6cc;font-size:10px}
+.curve-editor__line{stroke:#b5caff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.curve-editor__controls line{stroke:#8b9fc8;stroke-width:1.5;stroke-dasharray:4 3}
+.curve-editor__endpoint{fill:#e3eaff}
+.curve-editor__handle{fill:#718bd2;stroke:#e3ebff;stroke-width:2;cursor:grab}
+.curve-editor__handle:focus-visible{outline:none;stroke:#ffe09e;stroke-width:3}
+.curve-editor__handle:active{cursor:grabbing}
+.curve-editor__numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.curve-editor__numbers label{display:grid;gap:3px;color:#b5c0d5;font-size:10px}
+.curve-editor__numbers input{width:100%;min-width:0;padding:5px 3px;font-size:11px;font-variant-numeric:tabular-nums}

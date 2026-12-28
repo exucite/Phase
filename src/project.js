@@ -1,4 +1,5 @@
-import {properties,easing} from './animation.js'
+import {properties} from './animation.js'
+import {validateKeyTrack,keyRange,validateLoop} from './keyframes.js'
 import {validateGraph} from './node-graph.js'
 import {validateTyped} from './typed-ports.js'
 export const version=2
@@ -55,6 +56,7 @@ export function migrate(input){
  if(p.snap!=null&&![0,2,4,8,16].includes(p.snap))throw Error('Сетка')
  p.seed??=42
  validateControlEvents(p)
+ if(p.loop!=null)validateLoop(p.loop)
  const ids=new Set()
  for(const l of p.layers){
   for(const entry of [l,...l.fx]){
@@ -82,20 +84,24 @@ export function migrate(input){
    for(const key of ['mix','response'])if(f[key]!=null&&(!Number.isFinite(f[key])||f[key]<0||f[key]>100))throw Error('Параметр эффекта')
    if(f.blend!=null&&!effectBlends.includes(f.blend))throw Error('Смешивание эффекта')
    if(f.band!=null&&(!Number.isInteger(f.band)||f.band<0||f.band>=bands.length))throw Error('Сигнал эффекта')
-   if(f.keys!=null){
-    if(!Array.isArray(f.keys))throw Error('Ключи эффекта')
-    let last=-1
-    for(const k of f.keys){if(!Number.isFinite(k.time)||k.time<0||k.time<=last||!Number.isFinite(k.value)||k.value<0||k.value>100||!Object.hasOwn(easing,k.ease))throw Error('Ключ эффекта');last=k.time}
+   if(f.keys!=null)f.keys=validateKeyTrack(f.keys,keyRange('strength'))
+   if(f.parameterKeys!=null){
+    if(!plainRecord(f.parameterKeys))throw Error('Ключи параметров эффекта')
+    f.parameterKeys=Object.fromEntries(Object.entries(f.parameterKeys).map(([parameter,keys])=>{
+     if(!['mix','response'].includes(parameter))throw Error('Параметр ключей эффекта')
+     return [parameter,validateKeyTrack(keys,keyRange(parameter))]
+    }))
    }
   }
   for(const key of ['audioFrom','numberFrom'])if(l[key]&&!p.layers.some(x=>x.id===l[key]))throw Error('Источник отсутствует')
-  for(const [key,list] of Object.entries(l.keys||{})){
-   if(!Object.hasOwn(properties,key)||!Array.isArray(list))throw Error('Параметр')
-   let last=-1
-   for(const item of list){
-    if(!Number.isFinite(item.time)||item.time<0||item.time<=last||!Number.isFinite(item.value)||typeof item.ease!=='string'||!Object.hasOwn(easing,item.ease))throw Error('Ключ')
-    last=item.time
-   }
+  if(l.keys!=null){
+   if(!plainRecord(l.keys))throw Error('Ключи слоя')
+   l.keys=Object.fromEntries(Object.entries(l.keys).map(([parameter,keys])=>{
+    if(!Object.hasOwn(properties,parameter))throw Error('Параметр ключей слоя')
+    // Legacy projects permitted finite key values beyond the editor's range.
+    // Preserve them on import; timeline edits may enforce keyRange(parameter).
+    return [parameter,validateKeyTrack(keys)]
+   }))
   }
  }
  for(const l of p.layers)if(l.mask&&!canMask(p,l,l.mask))throw Error('Ошибка маски')

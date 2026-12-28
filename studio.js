@@ -2,6 +2,9 @@ import {mountTools} from './src/StudioTools.jsx'
 import {toolbar,layerIcons,inspectorIcons,effectIcons} from './src/icons.js'
 import {quantize,tapTempo} from './src/tempo.js'
 import {properties,easing} from './src/animation.js'
+import {upsertKey,moveKey,deleteKey,setKeyEase,keyRange} from './src/keyframes.js'
+import {mountCurveEditor} from './src/curve-editor.js'
+import {seamDifference} from './src/loop.js'
 import {migrate,history,canMask,uid,bands,targets,effectBlends,modulationParameters,modulationRanges,defaultModulation,maxControlEvents} from './src/project.js'
 import {graph} from './src/graph.js'
 import {pruneGraph,cloneLayer} from './src/node-graph.js'
@@ -230,10 +233,45 @@ $('#estimate').onclick=()=>{
  syncTempo()
  commit()
 }
+function syncLoop(){
+ const stored=project.loop
+ const effective=sound.setLoop(stored||{enabled:false})
+ const start=stored?.start??0,end=stored?.end??sound.length,blend=stored?.blend??Math.min(.25,(end-start)/2)
+ $('#loopEnabled').checked=!!stored?.enabled
+ $('#loopStart').value=start;$('#loopEnd').value=end;$('#loopBlend').value=blend
+ $('#loopStart').max=sound.length;$('#loopEnd').max=sound.length;$('#loopBlend').max=Math.max(0,(end-start)/2)
+ const region=$('#loopRegion');region.hidden=!effective.enabled
+ if(effective.enabled){region.style.left=100*effective.start/sound.length+'%';region.style.width=100*(effective.end-effective.start)/sound.length+'%'}
+ $('#loopStatus').textContent=effective.enabled?`Цикл ${effective.start.toFixed(2)}–${effective.end.toFixed(2)} с · переход ${effective.blend.toFixed(2)} с${effective.end!==end?' (длина трека ограничивает диапазон)':''}`:stored?.enabled?'Диапазон вне текущего трека; выберите другой фрагмент.':'Цикл выключен. Переход сглаживает только изображение.'
+}
+function renderScene(p){
+ if(!p.loop?.enabled)return p
+ const effective=sound.getLoop()
+ return {...p,loop:effective}
+}
+$('#loopSetStart').onclick=()=>{$('#loopStart').value=+sound.position().toFixed(3)}
+$('#loopSetEnd').onclick=()=>{$('#loopEnd').value=+sound.position().toFixed(3)}
+$('#loopApply').onclick=()=>{
+ const start=+$('#loopStart').value,end=+$('#loopEnd').value,blend=+$('#loopBlend').value
+ if(![start,end,blend].every(Number.isFinite)||start<0||end>sound.length+.0001||end<=start||blend<0||blend>(end-start)/2)return message('Проверьте диапазон: переход не длиннее половины цикла')
+ project.loop={enabled:$('#loopEnabled').checked,start,end,blend};dirty=true;syncLoop();commit();paintGraph()
+}
+$('#loopCheck').onclick=()=>{
+ const loop=sound.getLoop();if(!loop.enabled)return message('Сначала включите и примените цикл')
+ const canvas=document.createElement('canvas');canvas.width=160;canvas.height=90
+ const render=renderer(canvas),context=canvas.getContext('2d'),scene=renderScene(project)
+ try{
+  const sample=time=>{render(scene,time,spectrumAt(time),spectrumAt);return context.getImageData(0,0,canvas.width,canvas.height)}
+  const first=sample(loop.start),last=sample(Math.max(loop.start,loop.end-1/60)),wrap=sample(loop.end)
+  const seam=seamDifference(last,first),boundary=seamDifference(wrap,first)
+  $('#loopStatus').textContent=`Стык 60 FPS: средняя разница ${(seam.mean*100).toFixed(2)}%. Кадр на границе: ${(boundary.mean*100).toFixed(2)}%. Визуальный переход; аудиошов зависит от фрагмента.`
+ }catch(error){message(error.message)}finally{render.dispose();trimTextures()}
+}
 function refresh(){
  pruneGraph(project)
  renderLane()
  syncTempo()
+ syncLoop()
  for(const el of document.querySelectorAll('#templates button'))el.classList.toggle('selected',el.textContent===project.name)
  dirty=true
  updateTools({name:project.name})
@@ -282,10 +320,11 @@ function paintGraph(){
   $('#nodes').replaceChildren()
   return
  }
- updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),spectrumAt(sound.position()),spectrumAt,{addLayer:addGraphLayer,addEffect:addGraphEffect,duplicateGroup,saveGroup,insertGroup})
+ updateGraph=graph($('#nodes'),project,selected,refresh,i=>{selected=i;refresh()},message,sound.position(),spectrumAt(sound.position()),spectrumAt,{addLayer:addGraphLayer,addEffect:addGraphEffect,duplicateGroup,saveGroup,insertGroup,renderProject:renderScene})
 }
 let expanded=false
-let parameter='scale',curve='Linear',modParameter='power'
+let parameter='scale',curve='Linear',modParameter='power',animationTarget='layer',selectedAnimationKey=null,curveEditor
+const effectTracks={value:'Интенсивность',mix:'Смешивание',response:'Реакция на звук'}
 const openEffectOptions=new Set()
 const sourceNames={band:'Частотная полоса',range:'Произвольная полоса',beat:'Удар / доля',kick:'Бочка (эвристика)',snare:'Малый барабан (эвристика)',hihat:'Хай-хэт (эвристика)',sine:'Синус',triangle:'Треугольник',saw:'Пила',random:'Случайные шаги',noise:'Плавный шум',timer:'Таймер',pointer:'Курсор (запись)',keyboard:'Клавиатура (запись)'}
 function disposeFrequencyPickers(){for(const picker of frequencyPickers.splice(0))picker.dispose()}
@@ -332,7 +371,64 @@ function audioModulations(panel,l){
  const record=document.createElement('button');record.id='recordControls';record.type='button';record.textContent=recordingControls?'Остановить запись управления':'Записать управление';record.setAttribute('aria-pressed',String(recordingControls));record.onclick=()=>{if(recordingControls)stopRecording();else{commit();recordingControls=true;recordedKeys.clear()}controls()};section.append(record)
  const clear=document.createElement('button');clear.id='clearControlEvents';clear.type='button';clear.textContent='Очистить события ('+(project.controlEvents?.length||0)+')';clear.onclick=()=>{stopRecording();commit();delete project.controlEvents;refresh()};section.append(clear)
 }
+function getAnimationTrack(l=current()){
+ if(!l)return null
+ let owner=animationTarget==='layer'?l:l.fx.find(f=>f.id===animationTarget)
+ if(!owner){animationTarget='layer';owner=l}
+ const params=owner===l?properties:effectTracks
+ if(!Object.hasOwn(params,parameter))parameter=owner===l?'scale':'value'
+ const id=l.id+':'+animationTarget+':'+parameter
+ const list=()=>owner===l?owner.keys?.[parameter]||[]:parameter==='value'?owner.keys||[]:owner.parameterKeys?.[parameter]||[]
+ const make=()=>{if(owner===l){owner.keys??={};return owner.keys[parameter]??=[]}if(parameter==='value')return owner.keys??=[];owner.parameterKeys??={};return owner.parameterKeys[parameter]??=[]}
+ return {id,owner,parameter,params,list,make,value:()=>owner[parameter]??(parameter==='mix'?100:0)}
+}
+function selectedKeyIndex(track){
+ const keys=track.list()
+ if(!keys.length)return -1
+ if(selectedAnimationKey?.id===track.id){const i=keys.findIndex(k=>k.time===selectedAnimationKey.time);if(i>=0)return i}
+ let best=0;for(let i=1;i<keys.length;i++)if(Math.abs(keys[i].time-sound.position())<Math.abs(keys[best].time-sound.position()))best=i
+ return best
+}
+function selectAnimationKey(track,k,seek=true){
+ selectedAnimationKey={id:track.id,time:k.time};curve=k.ease
+ if(seek){sound.pause();sound.seek(k.time);track.owner[track.parameter]=k.value}
+ refresh()
+}
+function addAnimationKey(){
+ const track=getAnimationTrack();if(!track)return
+ const time=+snapped(sound.position()).toFixed(3),value=track.value()
+ if(!upsertKey(track.make(),{time,value,ease:curve},track.parameter))return message('Некорректное значение ключа')
+ selectedAnimationKey={id:track.id,time};refresh()
+}
+function paintAnimation(section,l){
+ const track=getAnimationTrack(l),choices={'layer':'Слой',...Object.fromEntries(l.fx.map((f,i)=>[f.id,(i+1)+' · '+f.name]))}
+ section.innerHTML='<h2>Анимация</h2><label>Дорожка<select id="animationTarget">'+options(choices,animationTarget)+'</select></label><label>Параметр<select id="parameter">'+options(track.params,parameter)+'</select></label><label>Кривая нового ключа<select id="ease">'+optionList(Object.keys(easing),curve)+'</select></label><button id="key">Добавить ключ</button><div id="animationKeyList"></div><div id="keyEditor"></div>'
+ $('#animationTarget').onchange=e=>{animationTarget=e.target.value;selectedAnimationKey=null;controls();renderLane()}
+ $('#parameter').onchange=e=>{parameter=e.target.value;selectedAnimationKey=null;controls();renderLane()}
+ $('#ease').onchange=e=>{curve=e.target.value}
+ $('#key').onclick=addAnimationKey
+ const keys=track.list(),index=selectedKeyIndex(track),list=$('#animationKeyList')
+ for(const [i,k] of keys.entries()){
+  const row=document.createElement('div');row.className='row animation-key-row'+(i===index?' key-row-selected':'');row.dataset.keyTime=k.time
+  const go=document.createElement('button');go.type='button';go.dataset.keyAction='select';go.textContent=k.time+' с · '+k.value+' · '+k.ease;go.setAttribute('aria-pressed',String(i===index));go.onclick=()=>selectAnimationKey(track,k)
+  const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='Удалить ключ';remove.dataset.keyAction='remove';remove.onclick=()=>{deleteKey(keys,i);selectedAnimationKey=null;refresh()};row.append(go,remove);list.append(row)
+ }
+ if(index<0){$('#keyEditor').textContent='Добавьте первый ключ, затем измените время и параметр.';return}
+ const k=keys[index],editor=$('#keyEditor'),[min,max]=keyRange(track.parameter)
+ selectedAnimationKey={id:track.id,time:k.time}
+ editor.innerHTML='<div class="row"><label>Время, с<input id="keyTime" type="number" min="0" step="0.001" value="'+k.time+'"></label><label>Значение<input id="keyValue" type="number" min="'+min+'" max="'+max+'" step="any" value="'+k.value+'"></label></div><div class="row key-actions"><button id="keyApply" type="button">Применить ключ</button><button id="keyDelete" type="button">Удалить</button></div><div id="keyCurve"></div>'
+ $('#keyApply').onclick=()=>{
+  const time=+Number($('#keyTime').value).toFixed(3),value=Number($('#keyValue').value)
+  if(!$('#keyTime').value||!$('#keyValue').value||!moveKey(keys,index,time,value,track.parameter)){message('Ключ не изменён: проверьте диапазон и занятое время');return}
+  selectedAnimationKey={id:track.id,time};sound.pause();sound.seek(time);track.owner[track.parameter]=value;refresh()
+ }
+ $('#keyDelete').onclick=()=>{deleteKey(keys,index);selectedAnimationKey=null;refresh()}
+ curveEditor=mountCurveEditor($('#keyCurve'),{key:k,next:keys[index+1],onChange:change=>{
+  if(setKeyEase(keys,index,change.ease,change.bezier)){curve=change.ease;$('#ease').value=curve;dirty=true;commit();const row=list.children[index]?.querySelector('[data-key-action=select]');if(row)row.textContent=k.time+' с · '+k.value+' · '+change.ease;renderLane()}
+ }})
+}
 function controls(){
+ curveEditor?.dispose();curveEditor=null
  disposeFrequencyPickers()
  const l=current()
  const panel=$('#controls')
@@ -418,33 +514,8 @@ function controls(){
  fx.innerHTML='<h2>Эффекты<button id="addFx">+ Эффект</button></h2>'
  block.after(fx)
  const keys=document.createElement('section')
- keys.innerHTML='<h2>Анимация</h2><label>Параметр<select id="parameter">'+options(properties,parameter)+'</select></label><label>Кривая<select id="ease">'+optionList(Object.keys(easing),curve)+'</select></label><button id="key">Добавить ключ</button>'
- fx.after(keys)
+ keys.id='animationInspector';fx.after(keys);paintAnimation(keys,l)
  inspectorIcons(panel)
- $('#parameter').onchange=e=>{parameter=e.target.value;controls();renderLane()}
- $('#ease').onchange=e=>{curve=e.target.value}
- $('#key').onclick=()=>{
-  const time=+snapped(sound.position()).toFixed(3)
-  l.keys??={}
-  const list=l.keys[parameter]??=[]
-  const item={time,value:l[parameter],ease:curve}
-  const index=list.findIndex(k=>k.time===time)
-  if(index<0)list.push(item)
-  else list[index]=item
-  list.sort((a,b)=>a.time-b.time)
-  refresh()
- }
- for(const [i,k] of (l.keys?.[parameter]||[]).entries()){
-  const row=document.createElement('div')
-  row.className='row'
-  const go=document.createElement('button'),remove=document.createElement('button')
-  go.textContent=k.time+' с · '+k.value+' · '+k.ease
-  go.onclick=()=>{sound.pause();sound.seek(k.time);l[parameter]=k.value;refresh()}
-  remove.textContent='×';remove.title='Удалить ключ'
-  remove.onclick=()=>{l.keys[parameter].splice(i,1);refresh()}
-  row.append(go,remove)
-  keys.append(row)
- }
  $('#addFx').onclick=()=>choose('Эффект',Object.fromEntries(effects.map(x=>[x,x])),addGraphEffect)
  l.fx.forEach((f,i)=>{
   const item=document.createElement('div')
@@ -465,12 +536,7 @@ function controls(){
   const mask=document.createElement('select');mask.setAttribute('aria-label','Маска эффекта '+f.name);mask.add(new Option('Нет',''));project.layers.forEach((source,j)=>mask.add(new Option((j+1)+' · '+generators[source.kind],source.id,false,source.id===f.maskFrom)));mask.value=f.maskFrom||'';mask.onchange=()=>{if(mask.value)f.maskFrom=mask.value;else delete f.maskFrom;dirty=true;commit()};field('Маска (исходный генератор)',mask)
   const band=document.createElement('select');band.setAttribute('aria-label','Сигнал эффекта '+f.name);bands.forEach((name,j)=>band.add(new Option(name,j,false,(f.band??0)===j)));band.onchange=()=>{f.band=+band.value;dirty=true;commit()};field('Сигнал',band)
   range('response','Реакция на звук',0)
-  const key=document.createElement('button');key.type='button';key.textContent='+ Ключ интенсивности';key.onclick=()=>{
-   const time=+snapped(sound.position()).toFixed(3);f.keys??=[];const previous=f.keys.findIndex(k=>k.time===time);const next={time,value:f.value,ease:curve};if(previous<0)f.keys.push(next);else f.keys[previous]=next;f.keys.sort((a,b)=>a.time-b.time);refresh()
-  };detail.append(key)
-  for(const [j,k] of (f.keys||[]).entries()){
-   const row=document.createElement('div');row.className='row';const go=document.createElement('button'),removeKey=document.createElement('button');go.type=removeKey.type='button';go.textContent=k.time+' с · '+k.value;go.onclick=()=>{sound.pause();sound.seek(k.time);f.value=k.value;refresh()};removeKey.textContent='×';removeKey.setAttribute('aria-label','Удалить ключ эффекта');removeKey.onclick=()=>{f.keys.splice(j,1);refresh()};row.append(go,removeKey);detail.append(row)
-  }
+  const key=document.createElement('button');key.type='button';key.textContent='+ Ключ интенсивности';key.onclick=()=>{animationTarget=f.id;parameter='value';selectedAnimationKey=null;addAnimationKey()};detail.append(key)
   const random=document.createElement('button');random.type='button';random.textContent='Случайная интенсивность';random.onclick=()=>{project.seed=(Math.imul(Number(project.seed)>>>0,1664525)+1013904223)>>>0;f.value=project.seed%101;refresh()};detail.append(random)
   const preset=document.createElement('button');preset.type='button';preset.textContent='Сохранить настройки';preset.onclick=()=>saveEffectPreset(f);detail.append(preset)
   if(f.modulation)editModulation(detail,f.modulation,'mod-fx-'+f.id,'strength',()=>{delete f.modulation;refresh()})
@@ -804,6 +870,7 @@ async function load(file){
  try{
   if(!await sound.load(file))return
   syncTempo()
+  syncLoop()
   $('#format').hidden=false
   trackName=file?.name||'После света.wav'
   $('#track').textContent=$('#track').title=trackName
@@ -814,6 +881,7 @@ async function load(file){
   if(request!==loading)return
   $('#track').textContent=sound.silent?'Без музыки':trackName||'Нет трека'
   if(!sound.hasAudio())sound.setSilent(true)
+  syncLoop()
   message('Не удалось прочитать аудио. Выберите исправный MP3 или WAV.')
  }finally{
   dirty=true
@@ -827,6 +895,7 @@ function toggleMute(){
  if(sound.silent){
   if(!sound.hasAudio()){ $('#music').click(); return }
   sound.setSilent(false)
+  syncLoop()
   $('#track').textContent=trackName
   $('#format').hidden=false
   updateTools({silent:false})
@@ -835,6 +904,7 @@ function toggleMute(){
   $('#silent').onclick=()=>{
    if(!$('form').reportValidity())return
    sound.setSilent(true,+$('#duration').value)
+   syncLoop()
    $('#track').textContent='Без музыки'
    $('#format').hidden=true
    updateTools({silent:true})
@@ -856,20 +926,32 @@ wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))sound.seek(snapped
 wave.onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')sound.seek(sound.position()+(e.key==='ArrowRight'?1:-1))
 }
-$('#insert').onclick=()=>$('#key')?.click()
-$('#lane').onchange=e=>{parameter=e.target.value;controls();renderLane()}
+$('#insert').onclick=addAnimationKey
+$('#lane').onchange=e=>{
+ const value=e.target.value
+ if(value.startsWith('fx:')){const [,id,prop]=value.split(':');animationTarget=id;parameter=prop}else{animationTarget='layer';parameter=value}
+ selectedAnimationKey=null;controls();renderLane()
+}
 function renderLane(){
- const layer=current()
- $('#lane').innerHTML=options(properties,parameter)
- $('#insert').disabled=$('#lane').disabled=!layer
- const lane=$('#laneKeys')
- lane.replaceChildren()
- for(const k of layer?.keys?.[parameter]||[]){
+ const l=current(),track=getAnimationTrack(l),select=$('#lane')
+ select.replaceChildren()
+ for(const [id,title] of Object.entries(properties))select.add(new Option(title,id))
+ if(l)for(const fx of l.fx){const group=document.createElement('optgroup');group.label=fx.name;for(const [id,title] of Object.entries(effectTracks))group.append(new Option(title,'fx:'+fx.id+':'+id));select.append(group)}
+ select.value=animationTarget==='layer'?parameter:'fx:'+animationTarget+':'+parameter
+ $('#insert').disabled=select.disabled=!l
+ const lane=$('#laneKeys');lane.replaceChildren();if(!track)return
+ const keys=track.list(),selectedIndex=selectedKeyIndex(track)
+ for(const [i,k] of keys.entries()){
   if(k.time>sound.length)continue
-  const key=document.createElement('button')
-  key.style.left=100*k.time/sound.length+'%'
-  key.title=properties[parameter]+' '+k.value+' · '+k.time+' с'
-  key.onclick=()=>{sound.pause();sound.seek(k.time);layer[parameter]=k.value;refresh()}
+  const key=document.createElement('button');key.type='button';key.style.left=100*k.time/sound.length+'%';key.classList.toggle('key-selected',i===selectedIndex)
+  key.title=track.params[track.parameter]+' '+k.value+' · '+k.time+' с';key.setAttribute('aria-label',key.title)
+  let moved=false
+  key.onpointerdown=e=>{moved=false;key.setPointerCapture(e.pointerId);const origin=e.clientX,rect=lane.getBoundingClientRect();let time=k.time
+   key.onpointermove=p=>{if(!key.hasPointerCapture(p.pointerId))return;if(Math.abs(p.clientX-origin)>3)moved=true;if(moved){time=+snapped(Math.max(0,Math.min(sound.length,(p.clientX-rect.left)/rect.width*sound.length))).toFixed(3);key.style.left=100*time/sound.length+'%'}}
+   key.onpointerup=()=>{if(!moved)return;if(moveKey(keys,i,time,k.value,track.parameter)){selectedAnimationKey={id:track.id,time};refresh()}else{key.style.left=100*k.time/sound.length+'%';message('В это время уже есть ключ')}}
+  }
+  key.onclick=()=>{if(!moved)selectAnimationKey(track,k)}
+  key.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const step=project.snap?60/(project.bpm||sound.tempo||120)*4/project.snap:.05;const time=+Math.max(0,Math.min(sound.length,k.time+(e.key==='ArrowLeft'?-step:step))).toFixed(3);if(moveKey(keys,i,time,k.value,track.parameter)){selectedAnimationKey={id:track.id,time};refresh()}else message('В это время уже есть ключ')}}
   lane.append(key)
  }
 }
@@ -899,7 +981,7 @@ function frame(){
   dirty=false
   previous=t
   const signal=spectrumAt(t)
-  try{draw(project,t,signal,spectrumAt)}
+  try{draw(renderScene(project),t,signal,spectrumAt)}
   catch(e){sound.pause();message(e.message)}
   handles()
   const meter=$('.signal i')
@@ -910,7 +992,7 @@ function frame(){
   }
   updateGraph?.(t,signal,!sound.playing())
   for(const picker of frequencyPickers)picker.update()
-  if(previousLength!==sound.length){previousLength=sound.length;ruler()}
+  if(previousLength!==sound.length){previousLength=sound.length;syncLoop();ruler()}
   $('#cursor').style.left=100*t/sound.length+'%'
   sound.waveform(wave,project.markers)
   $('time').textContent=clock(t)+' / '+clock(Math.round(sound.length))
@@ -926,6 +1008,7 @@ dialog.onclose=()=>job?.abort()
 function exportProject(){
  if(job)return
  sound.pause()
+ const previewLoop=sound.getLoop()
  const sizes={original:'Холст · '+project.width+' × '+project.height}
  const dimensions={original:[project.width,project.height]}
  for(const side of [480,720,1080,1440,2160]){
@@ -934,7 +1017,7 @@ function exportProject(){
   dimensions[side]=size
   sizes[side]=(side===2160?'4K · ':'')+size.join(' × ')
  }
- modal('Экспорт','<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,50,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="0"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+sound.length.toFixed(3)+'"></label></div><div class="row"><label>Кодек<select id="codec"><option value="auto">Авто</option><option value="avc">MP4 · H.264</option><option value="vp8">WebM · VP8</option><option value="vp9">WebM · VP9</option><option value="av1">WebM · AV1</option></select></label><label>Качество<select id="quality"><option value="0.5">Draft</option><option value="1" selected>Standard</option><option value="1.5">High</option><option value="2">Ultra</option><option value="custom">Свой битрейт</option></select></label></div><label id="customRate" hidden>Мбит/с<input id="rate" type="number" min="0.1" max="500" step="0.1" value="10"></label><p id="info" role="status"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" hidden id="pauseJob">Пауза</button><label>Формат кадра<select id="still"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><button type="button" id="png">Скачать кадр</button>')
+ modal('Экспорт',(previewLoop.enabled?'<label><input id="exportLoop" type="checkbox" checked> Экспортировать один цикл (конец не включён)</label>':'')+'<label>Размер<select id="resolution">'+options(sizes,2160)+'</select></label><label>Кадров в секунду<select id="fps">'+optionList([24,25,30,50,60],60)+'</select></label><div class="row"><label>Начало, с<input id="start" type="number" min="0" step="any" value="'+(previewLoop.enabled?previewLoop.start:0)+'"></label><label>Конец, с<input id="end" type="number" min="0" step="any" value="'+(previewLoop.enabled?previewLoop.end:sound.length.toFixed(3))+'"></label></div><div class="row"><label>Кодек<select id="codec"><option value="auto">Авто</option><option value="avc">MP4 · H.264</option><option value="vp8">WebM · VP8</option><option value="vp9">WebM · VP9</option><option value="av1">WebM · AV1</option></select></label><label>Качество<select id="quality"><option value="0.5">Draft</option><option value="1" selected>Standard</option><option value="1.5">High</option><option value="2">Ultra</option><option value="custom">Свой битрейт</option></select></label></div><label id="customRate" hidden>Мбит/с<input id="rate" type="number" min="0.1" max="500" step="0.1" value="10"></label><p id="info" role="status"></p><button type="button" class="hot" id="video" disabled>Скачать видео</button><button type="button" hidden id="pauseJob">Пауза</button><label>Формат кадра<select id="still"><option>PNG</option><option>JPEG</option><option>WebP</option></select></label><button type="button" id="png">Скачать кадр</button>')
  const video=$('#video'),info=$('#info')
  let format,duration,from,id=0
  async function update(){
@@ -942,6 +1025,9 @@ function exportProject(){
   video.disabled=true
   const [w,h]=dimensions[$('#resolution').value]
   const fps=+$('#fps').value
+  const onlyLoop=!!$('#exportLoop')?.checked
+  $('#start').readOnly=$('#end').readOnly=onlyLoop
+  if(onlyLoop){$('#start').value=previewLoop.start;$('#end').value=previewLoop.end}
   from=+$('#start').value
   const end=+$('#end').value
   duration=Math.min(end,sound.length)-from
@@ -977,7 +1063,7 @@ function exportProject(){
   canvas.height=h
   const still=renderer(canvas)
   const time=sound.position()
-  try{still(project,time,spectrumAt(time),spectrumAt)}
+  try{still(renderScene(project),time,spectrumAt(time),spectrumAt)}
   catch(e){alert(e.message);return}
   finally{still.dispose();trimTextures()}
   const type=$('#still').value.toLowerCase()
@@ -989,6 +1075,7 @@ function exportProject(){
   canvas.height=format.video.height
   const render=renderer(canvas)
   const snapshot=structuredClone(project)
+  if($('#exportLoop')?.checked)snapshot.loop={...previewLoop};else if(snapshot.loop)snapshot.loop.enabled=false
   job=new AbortController()
   const controls=$('#body').querySelectorAll('input,select,button')
   controls.forEach(c=>c.disabled=true)

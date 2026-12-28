@@ -11,9 +11,41 @@ let buffer,source,started,offset=0,analysis,request=0,loadAbort
 export let rhythm=null
 export let silent=false
 export let length=15
+let requestedLoop={enabled:false,start:0,end:null,blend:0}
+let loop={enabled:false,start:0,end:length,blend:0}
+function clamp(value,min,max){return Math.max(min,Math.min(value,max))}
+function effectiveLoop(config){
+ const start=clamp(Number.isFinite(config.start)?config.start:0,0,length)
+ const end=clamp(Number.isFinite(config.end)?config.end:length,0,length)
+ const valid=end>start
+ return {enabled:config.enabled===true&&valid,start,end:valid?end:start,
+  blend:clamp(Number.isFinite(config.blend)?config.blend:0,0,Math.max(0,end-start)/2)}
+}
+function equalLoop(a,b){return a.enabled===b.enabled&&a.start===b.start&&a.end===b.end&&a.blend===b.blend}
+function transportLoop(a,b){return a.enabled!==b.enabled||(a.enabled&&(a.start!==b.start||a.end!==b.end))}
+export function getLoop(){return {...loop}}
+export function setLoop(config={}){
+ config=config||{}
+ requestedLoop={enabled:config.enabled===true,start:config.start,end:config.end,blend:config.blend}
+ const next=effectiveLoop(requestedLoop)
+ if(equalLoop(loop,next))return getLoop()
+ const resume=playing()&&transportLoop(loop,next)
+ if(resume)pause()
+ loop=next
+ if(resume)play()
+ return getLoop()
+}
 export const hasAudio=()=>Boolean(buffer)
 export const playing=()=>Boolean(source)
-export const position=()=>source?Math.min(length,audio.currentTime-started):offset
+export function position(){
+ if(!source)return offset
+ const time=audio.currentTime-started
+ if(loop.enabled){
+  const period=loop.end-loop.start
+  return loop.start+((time-loop.start)%period+period)%period
+ }
+ return clamp(time,0,length)
+}
 export const track=()=>silent?null:buffer
 export function spectrum(t,bpmOverride){
  const active=!silent&&analysis
@@ -49,20 +81,31 @@ export function seek(t){
 export function play(){
  pause()
  audio.resume()
- if(offset>=length)offset=0
+ if(length<=0)return
+ if(loop.enabled){
+  if(offset<loop.start||offset>=loop.end)offset=loop.start
+ }else if(offset>=length)offset=0
  source=audio.createBufferSource()
- source.buffer=buffer||audio.createBuffer(1,1,audio.sampleRate)
- source.loop=silent
- if(!silent)source.connect(monitor)
+ source.buffer=(!silent&&buffer)||audio.createBuffer(1,1,audio.sampleRate)
+ source.loop=silent||loop.enabled
+ if(!silent){
+  if(loop.enabled){source.loopStart=loop.start;source.loopEnd=loop.end}
+  source.connect(monitor)
+ }
  started=audio.currentTime-offset
  source.onended=()=>{pause();offset=0}
- source.start(0,silent?0:offset,length-offset)
+ // Native looping repeats PCM samples at the selected endpoints; blend is
+ // a visual transport setting, not an audio crossfade. A nonzero loop can
+ // click when the selected audio endpoints are discontinuous.
+ if(loop.enabled)source.start(0,silent?0:offset)
+ else source.start(0,silent?0:offset,length-offset)
 }
 export function setSilent(value,duration=15){
  pause()
  offset=0
  silent=value
- length=value?duration:buffer.duration
+ length=value?(Number.isFinite(duration)&&duration>0?duration:15):(buffer?.duration??15)
+ loop=effectiveLoop(requestedLoop)
 }
 export async function load(file){
  const id=++request

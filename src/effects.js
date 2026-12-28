@@ -82,7 +82,7 @@ export function effect(c,src,fx,t,map){
 }
 
 export const effectBlends=['source-over','multiply','screen','overlay','darken','lighten','color-dodge','color-burn','hard-light','soft-light','difference','exclusion','hue','saturation','color','luminosity','lighter']
-export const hasEffectControls=f=>f.mix!=null||f.blend!=null||f.maskFrom!=null||f.band!=null||f.response!=null||f.keys!=null
+export const hasEffectControls=f=>f.mix!=null||f.blend!=null||f.maskFrom!=null||f.band!=null||f.response!=null||f.keys!=null||f.parameterKeys!=null
 export function effectNeedsMix(f){return (f.mix??100)!==100||!!f.maskFrom||!!(f.blend&&f.blend!=='source-over')}
 // Compute blend candidate over original without changing original or processed.
 export function blendEffect(target,original,processed,blend){

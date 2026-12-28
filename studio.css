@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+@import "./src/animation-controls.css";
 
 :root.dark{
  --background:#101116;
@@ -480,3 +481,19 @@ time{padding:0;font:13px ui-monospace,monospace;font-variant-numeric:tabular-num
 .modulation-card input[type=number],.modulation-card select{width:100%}
 #rhythmSummary{margin:8px 0;color:var(--muted);font-size:11px}
 #beatMarkers,#onsetMarkers{font-size:11px;margin:3px 4px 0 0}
+
+#animationKeyList{display:grid;gap:4px;margin-top:8px}
+.animation-key-row{margin:0}.animation-key-row button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.animation-key-row.key-row-selected{background:#32394c;border-radius:6px;outline:1px solid #6c7ea8}
+.key-actions button{flex:1}
+#keyEditor{padding-top:7px;color:var(--muted);font-size:12px}
+#laneKeys button.key-selected{background:#ffe0a6;outline:1px solid #fff;z-index:2}
+#loopControls{border-top:1px solid var(--border);padding-top:9px;min-width:0}
+#loopControls label{display:grid;gap:4px;margin-top:6px;min-width:0;font-size:12px}
+#loopControls label input[type=checkbox]{width:auto;display:inline;margin:0}
+#loopControls .row button{flex:1;min-width:0;font-size:11px}
+#loopStatus{font-size:11px;line-height:1.45;color:var(--muted);margin:7px 0 0}
+#loopRegion{position:absolute;inset-block:0;pointer-events:none;background:#a7b5ff21;border-inline:2px solid #a7b5ff99;z-index:1}
+#cursor{z-index:2}
+#tempoPanel{max-height:min(65dvh,520px);overflow:auto}
+#exportLoop{width:auto;display:inline;margin:0 6px 0 0}
