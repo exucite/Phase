@@ -1046,11 +1046,11 @@ function ruler(){
 let waveStyle
 function syncWaveStyle(){
  const style=getComputedStyle(wave)
- waveStyle=mobileLayout()?{
+ waveStyle={
   played:style.getPropertyValue('--phase-accent'),
   remaining:style.getPropertyValue('--phase-text-muted'),
-  stride:Math.max(1,Math.round(4*wave.width/Math.max(1,wave.clientWidth)))
- }:undefined
+  stride:mobileLayout()?Math.max(1,Math.round(4*wave.width/Math.max(1,wave.clientWidth))):1
+ }
  dirty=true
 }
 new ResizeObserver(()=>{

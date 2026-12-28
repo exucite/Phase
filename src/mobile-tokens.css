@@ -2,83 +2,49 @@
    The original clip palette is never changed by interface theme. */
 :root,html:root.dark,html:root[data-theme="dark"]{
  color-scheme:dark;
- --phase-canvas:#0f1015;
- --phase-surface:#191a22;
- --phase-surface-raised:#262936;
- --phase-surface-hover:#303549;
- --phase-text:#f2f4ff;
- --phase-text-muted:#aeb6cd;
- --phase-border:#3b4050;
- --phase-border-strong:#606980;
- --phase-accent:#a7b5ff;
- --phase-accent-foreground:#11152b;
- --phase-accent-soft:#283352;
- --phase-selected:#2e385b;
- --phase-focus:#b4c3ff;
+ --phase-canvas:#0b0b0d;
+ --phase-surface:#151517;
+ --phase-surface-raised:#242427;
+ --phase-surface-hover:#303033;
+ --phase-text:#faf9f7;
+ --phase-text-muted:#aaa9ae;
+ --phase-border:#323235;
+ --phase-border-strong:#656569;
+ --phase-accent:#ff8c51;
+ --phase-accent-foreground:#201007;
+ --phase-accent-soft:#41271c;
+ --phase-selected:#36251e;
+ --phase-focus:#ffab76;
  --phase-danger:#ffadba;
  --phase-danger-foreground:#32131d;
- --phase-timeline:#242639;
+ --phase-timeline:#212124;
  --phase-amber:#ffd29a;
  --phase-shadow:0 12px 32px rgb(3 5 15/.4);
- --phase-shader-start:#151b2f;
- --phase-shader-end:#394374;
+ --phase-shader-start:#151517;
+ --phase-shader-end:#4e291c;
 }
 html:root.light,html:root[data-theme="light"]{
  color-scheme:light;
- --phase-canvas:#f0f2f8;
- --phase-surface:#ffffff;
- --phase-surface-raised:#e5e9f3;
+ --phase-canvas:#f5f4f2;
+ --phase-surface:#fff;
+ --phase-surface-raised:#eeece9;
  --phase-surface-hover:#d8deee;
- --phase-text:#202538;
- --phase-text-muted:#555f78;
- --phase-border:#c9cfe0;
+ --phase-text:#212021;
+ --phase-text-muted:#66615f;
+ --phase-border:#dedad6;
  --phase-border-strong:#8994b3;
- --phase-accent:#4655ac;
+ --phase-accent:#ad4006;
  --phase-accent-foreground:#ffffff;
- --phase-accent-soft:#dce4ff;
- --phase-selected:#dce4ff;
- --phase-focus:#39469f;
+ --phase-accent-soft:#ffdfcd;
+ --phase-selected:#ffebdf;
+ --phase-focus:#a13c00;
  --phase-danger:#a82945;
  --phase-danger-foreground:#ffffff;
  --phase-timeline:#e0e5f4;
  --phase-amber:#8b4a12;
  --phase-shadow:0 12px 32px rgb(44 50 90/.16);
- --phase-shader-start:#e5e9ff;
- --phase-shader-end:#c6d1ed;
-}
-@media(max-width:950px){
- html:root.dark{
-  --phase-canvas:#0b0b0d;
-  --phase-surface:#151517;
-  --phase-surface-raised:#242427;
-  --phase-surface-hover:#303033;
-  --phase-border:#323235;
-  --phase-border-strong:#656569;
-  --phase-text:#faf9f7;
-  --phase-text-muted:#aaa9ae;
-  --phase-accent:#ff8c51;
-  --phase-accent-foreground:#201007;
-  --phase-accent-soft:#41271c;
-  --phase-selected:#36251e;
-  --phase-focus:#ffab76;
-  --phase-timeline:#212124;
-  --phase-shader-start:#151517;
-  --phase-shader-end:#4e291c;
- }
- html:root.light{
-  --phase-canvas:#f5f4f2;
-  --phase-surface:#fff;
-  --phase-surface-raised:#eeece9;
-  --phase-border:#dedad6;
-  --phase-text:#212021;
-  --phase-text-muted:#66615f;
-  --phase-accent:#ad4006;
-  --phase-accent-soft:#ffdfcd;
-  --phase-selected:#ffebdf;
-  --phase-focus:#a13c00;
-  --phase-shader-start:#fff;
-  --phase-shader-end:#ffe6d8;
- }
+ --phase-shader-start:#fff;
+ --phase-shader-end:#ffe6d8;
 }
 /* Names shared by both component systems. HeroUI uses --muted as text;
    shadcn's bg-muted is mapped to the separate raised surface below. */
